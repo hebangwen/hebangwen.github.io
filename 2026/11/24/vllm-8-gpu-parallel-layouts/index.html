@@ -1,0 +1,574 @@
+<!DOCTYPE html><html lang="zh-CN" data-theme="light"><head><meta charset="UTF-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1.0,viewport-fit=cover"><title>在 8 张 H20-3e 上切 Llama-3.1-70B：vLLM 四种并行布局的 KV 账与压测 | 何榜文</title><meta name="author" content="何榜文"><meta name="copyright" content="何榜文"><meta name="format-detection" content="telephone=no"><meta name="theme-color" content="#ffffff"><meta name="description" content="8 张 H20-3e（每卡 140.4 GiB，NV18 双向 900 GB&#x2F;s）跑 Llama-3.1-70B-Instruct，BF16，服务级 128 并发、输入 2048 token、输出 256 token。同一份权重我只改并行参数测了四遍：TP8 输出 727 token&#x2F;s，TP4×DP2 757，TP2×DP4 730，TP4×PP2 386。单并发反了过来，T">
+<meta property="og:type" content="article">
+<meta property="og:title" content="在 8 张 H20-3e 上切 Llama-3.1-70B：vLLM 四种并行布局的 KV 账与压测">
+<meta property="og:url" content="https://hebangwen.github.io/2026/11/24/vllm-8-gpu-parallel-layouts/index.html">
+<meta property="og:site_name" content="何榜文">
+<meta property="og:description" content="8 张 H20-3e（每卡 140.4 GiB，NV18 双向 900 GB&#x2F;s）跑 Llama-3.1-70B-Instruct，BF16，服务级 128 并发、输入 2048 token、输出 256 token。同一份权重我只改并行参数测了四遍：TP8 输出 727 token&#x2F;s，TP4×DP2 757，TP2×DP4 730，TP4×PP2 386。单并发反了过来，T">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://avatars.githubusercontent.com/u/32662175">
+<meta property="article:published_time" content="2026-11-24T14:10:00.000Z">
+<meta property="article:modified_time" content="2026-11-24T15:06:36.398Z">
+<meta property="article:author" content="何榜文">
+<meta property="article:tag" content="性能优化">
+<meta property="article:tag" content="vLLM">
+<meta property="article:tag" content="分布式推理">
+<meta property="article:tag" content="张量并行">
+<meta property="article:tag" content="流水线并行">
+<meta property="article:tag" content="数据并行">
+<meta property="article:tag" content="H20">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://avatars.githubusercontent.com/u/32662175"><script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "在 8 张 H20-3e 上切 Llama-3.1-70B：vLLM 四种并行布局的 KV 账与压测",
+  "url": "https://hebangwen.github.io/2026/11/24/vllm-8-gpu-parallel-layouts/",
+  "image": "https://avatars.githubusercontent.com/u/32662175",
+  "datePublished": "2026-11-24T14:10:00.000Z",
+  "dateModified": "2026-11-24T15:06:36.398Z",
+  "author": [
+    {
+      "@type": "Person",
+      "name": "何榜文",
+      "url": "https://hebangwen.github.io"
+    }
+  ]
+}</script><link rel="shortcut icon" href="https://avatars.githubusercontent.com/u/32662175"><link rel="canonical" href="https://hebangwen.github.io/2026/11/24/vllm-8-gpu-parallel-layouts/index.html"><link rel="preconnect" href="//cdn.jsdelivr.net"/><link rel="stylesheet" href="/css/index.css?v=5.5.4"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.1.0/css/all.min.css"><script>
+    (() => {
+      
+    const saveToLocal = {
+      set: (key, value, ttl) => {
+        if (!ttl) return
+        const expiry = Date.now() + ttl * 86400000
+        localStorage.setItem(key, JSON.stringify({ value, expiry }))
+      },
+      get: key => {
+        const itemStr = localStorage.getItem(key)
+        if (!itemStr) return undefined
+        const { value, expiry } = JSON.parse(itemStr)
+        if (Date.now() > expiry) {
+          localStorage.removeItem(key)
+          return undefined
+        }
+        return value
+      }
+    }
+
+    window.btf = {
+      saveToLocal,
+      getScript: (url, attr = {}) => new Promise((resolve, reject) => {
+        const script = document.createElement('script')
+        script.src = url
+        script.async = true
+        Object.entries(attr).forEach(([key, val]) => script.setAttribute(key, val))
+        script.onload = script.onreadystatechange = () => {
+          if (!script.readyState || /loaded|complete/.test(script.readyState)) resolve()
+        }
+        script.onerror = reject
+        document.head.appendChild(script)
+      }),
+      getCSS: (url, id) => new Promise((resolve, reject) => {
+        const link = document.createElement('link')
+        link.rel = 'stylesheet'
+        link.href = url
+        if (id) link.id = id
+        link.onload = link.onreadystatechange = () => {
+          if (!link.readyState || /loaded|complete/.test(link.readyState)) resolve()
+        }
+        link.onerror = reject
+        document.head.appendChild(link)
+      }),
+      addGlobalFn: (key, fn, name = false, parent = window) => {
+        if (!false && key.startsWith('pjax')) return
+        const globalFn = parent.globalFn || {}
+        globalFn[key] = globalFn[key] || {}
+        globalFn[key][name || Object.keys(globalFn[key]).length] = fn
+        parent.globalFn = globalFn
+      }
+    }
+  
+      
+      const activateDarkMode = () => {
+        document.documentElement.setAttribute('data-theme', 'dark')
+        if (document.querySelector('meta[name="theme-color"]') !== null) {
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0d0d0d')
+        }
+      }
+      const activateLightMode = () => {
+        document.documentElement.setAttribute('data-theme', 'light')
+        if (document.querySelector('meta[name="theme-color"]') !== null) {
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#ffffff')
+        }
+      }
+
+      btf.activateDarkMode = activateDarkMode
+      btf.activateLightMode = activateLightMode
+
+      const theme = saveToLocal.get('theme')
+    
+          theme === 'dark' ? activateDarkMode() : theme === 'light' ? activateLightMode() : null
+        
+      
+      const asideStatus = saveToLocal.get('aside-status')
+      if (asideStatus !== undefined) {
+        document.documentElement.classList.toggle('hide-aside', asideStatus === 'hide')
+      }
+    
+      
+    const detectApple = () => {
+      if (/iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent)) {
+        document.documentElement.classList.add('apple')
+      }
+    }
+    detectApple()
+  
+    })()
+  </script><script>const GLOBAL_CONFIG = {
+  root: '/',
+  algolia: undefined,
+  localSearch: undefined,
+  translate: undefined,
+  highlight: {"plugin":"highlight.js","highlightCopy":true,"highlightLang":true,"highlightHeightLimit":false,"highlightFullpage":false,"highlightMacStyle":false},
+  copy: {
+    success: '复制成功',
+    error: '复制失败',
+    noSupport: '浏览器不支持'
+  },
+  relativeDate: {
+    homepage: false,
+    post: false
+  },
+  runtime: '',
+  dateSuffix: {
+    just: '刚刚',
+    min: '分钟前',
+    hour: '小时前',
+    day: '天前',
+    month: '个月前'
+  },
+  copyright: undefined,
+  lightbox: 'null',
+  Snackbar: undefined,
+  infinitegrid: {
+    js: 'https://cdn.jsdelivr.net/npm/@egjs/infinitegrid@4.13.0/dist/infinitegrid.min.js',
+    buttonText: '加载更多'
+  },
+  isPhotoFigcaption: false,
+  islazyloadPlugin: false,
+  isAnchor: false,
+  percent: {
+    toc: true,
+    rightside: false,
+  },
+  autoDarkmode: false
+}</script><script id="config-diff">var GLOBAL_CONFIG_SITE = {
+  title: '在 8 张 H20-3e 上切 Llama-3.1-70B：vLLM 四种并行布局的 KV 账与压测',
+  isHighlightShrink: false,
+  isToc: true,
+  pageType: 'post'
+}</script><link rel="stylesheet" href="/css/fonts.css?v=20261031"><link rel="stylesheet" href="/css/site.css?v=20261031"><link rel="stylesheet" href="/css/hero.css?v=20261031"><meta name="generator" content="Hexo 7.3.0"></head><body><div id="sidebar"><div id="menu-mask"></div><div id="sidebar-menus"><div class="avatar-img text-center"><img src="https://avatars.githubusercontent.com/u/32662175" onerror="this.onerror=null;this.src='/img/friend_404.gif'" alt="avatar"/></div><div class="site-data text-center"><a href="/archives/"><div class="headline">文章</div><div class="length-num">60</div></a><a href="/tags/"><div class="headline">标签</div><div class="length-num">126</div></a><a href="/categories/"><div class="headline">分类</div><div class="length-num">11</div></a></div><div class="menus_items"><div class="menus_item"><a class="site-page" href="/"><i class="fa-fw fas fa-pen-nib"></i><span> 文章</span></a></div><div class="menus_item"><a class="site-page" href="/archives/"><i class="fa-fw fas fa-archive"></i><span> 归档</span></a></div><div class="menus_item"><a class="site-page" href="/categories/"><i class="fa-fw fas fa-folder"></i><span> 分类</span></a></div><div class="menus_item"><a class="site-page" href="/about/"><i class="fa-fw fas fa-user"></i><span> 关于</span></a></div></div></div></div><div class="post" id="body-wrap"><header class="post-bg" id="page-header" style="background-image: url(/images/bilibili_autumn.png);"><nav id="nav"><span id="blog-info"><a class="nav-site-title" href="/"><img class="site-icon" src="https://avatars.githubusercontent.com/u/32662175" alt="Logo"><span class="site-name">何榜文</span></a><a class="nav-page-title" href="/"><span class="site-name">在 8 张 H20-3e 上切 Llama-3.1-70B：vLLM 四种并行布局的 KV 账与压测</span><span class="site-name"><i class="fa-solid fa-circle-arrow-left"></i><span>  返回首页</span></span></a></span><div id="menus"><div class="menus_items"><div class="menus_item"><a class="site-page" href="/"><i class="fa-fw fas fa-pen-nib"></i><span> 文章</span></a></div><div class="menus_item"><a class="site-page" href="/archives/"><i class="fa-fw fas fa-archive"></i><span> 归档</span></a></div><div class="menus_item"><a class="site-page" href="/categories/"><i class="fa-fw fas fa-folder"></i><span> 分类</span></a></div><div class="menus_item"><a class="site-page" href="/about/"><i class="fa-fw fas fa-user"></i><span> 关于</span></a></div></div><div id="toggle-menu"><span class="site-page"><i class="fas fa-bars fa-fw"></i></span></div></div></nav><div id="post-info"><h1 class="post-title">在 8 张 H20-3e 上切 Llama-3.1-70B：vLLM 四种并行布局的 KV 账与压测</h1><div id="post-meta"><div class="meta-firstline"><span class="post-meta-date"><i class="far fa-calendar-alt fa-fw post-meta-icon"></i><span class="post-meta-label">发表于</span><time class="post-meta-date-created" datetime="2026-11-24T14:10:00.000Z" title="发表于 2026-11-24 22:10:00">2026-11-24</time><span class="post-meta-separator">|</span><i class="fas fa-history fa-fw post-meta-icon"></i><span class="post-meta-label">更新于</span><time class="post-meta-date-updated" datetime="2026-11-24T15:06:36.398Z" title="更新于 2026-11-24 23:06:36">2026-11-24</time></span><span class="post-meta-categories"><span class="post-meta-separator">|</span><i class="fas fa-inbox fa-fw post-meta-icon"></i><a class="post-meta-categories" href="/categories/AI-%E7%B3%BB%E7%BB%9F/">AI 系统</a></span></div><div class="meta-secondline"></div></div></div></header><main class="layout" id="content-inner"><div id="post"><article class="container post-content" id="article-container"><link rel="stylesheet" type="text&#x2F;css" href="https://cdn.jsdelivr.net/npm/hexo-tag-hint@0.3.1/dist/hexo-tag-hint.min.css"><p>8 张 H20-3e（每卡 140.4 GiB，NV18 双向 900 GB&#x2F;s）跑 Llama-3.1-70B-Instruct，BF16，服务级 128 并发、输入 2048 token、输出 256 token。同一份权重我只改并行参数测了四遍：TP8 输出 727 token&#x2F;s，TP4×DP2 757，TP2×DP4 730，TP4×PP2 386。单并发反了过来，TP8 的 TPOT 是 8.9 ms，TP4×DP2 13.5 ms，TP2×DP4 23.2 ms。差距落在三处：每张卡要读多少权重、每张卡能留多少 KV、每一步有几个引擎在算。</p>
+<h2 id="环境与对照变量"><a href="#环境与对照变量" class="headerlink" title="环境与对照变量"></a>环境与对照变量</h2><p>驱动 550 把可用的 CUDA 卡在 12.4，vLLM 只能是 0.19.1。Qwen3.8-Flash-Next 需要更新的 vLLM，没跑起来，模型已从机器上删掉。四组实验都在这一套环境里完成。</p>
+<table>
+<thead>
+<tr>
+<th>固定项</th>
+<th>设置</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>硬件</td>
+<td>8 × H20-3e，每卡 140.4 GiB，NVLink 18 链路，双向 900 GB&#x2F;s</td>
+</tr>
+<tr>
+<td>模型 &#x2F; dtype</td>
+<td>Llama-3.1-70B-Instruct，BF16，权重约 131.5 GiB</td>
+</tr>
+<tr>
+<td>上下文与显存</td>
+<td><code>--max-model-len 8192</code>，<code>--gpu-memory-utilization 0.90</code></td>
+</tr>
+<tr>
+<td>调度上限</td>
+<td>服务级 128 个并发序列，每引擎 <code>--max-num-batched-tokens 8192</code></td>
+</tr>
+<tr>
+<td>Prefix Cache</td>
+<td>关闭</td>
+</tr>
+<tr>
+<td>负载</td>
+<td>随机输入 2048 token，输出固定 256 token</td>
+</tr>
+</tbody></table>
+<p>每次只改并行参数。<code>--max-num-seqs</code> 按副本数换算：TP8 与 TP4×PP2 写 128，TP4×DP2 每引擎 64，TP2×DP4 每引擎 32，服务级都是 128。<code>--max-num-batched-tokens</code> 也按引擎计，所以单步 token 预算分别是 8K、8K、16K、32K。这一项后面会反复用到。</p>
+<h2 id="启动前算账"><a href="#启动前算账" class="headerlink" title="启动前算账"></a>启动前算账</h2><p>显存预算是 140.4 × 0.90 &#x3D; 126.36 GiB。减去每卡权重，再减去激活、CUDA Graph 和通信缓冲，剩下的才是 KV。每卡每 token 的 KV 是：</p>
+<p>$$<br>\text{KV} &#x3D; \frac{L}{PP} \times \max\left(\frac{H_{kv}}{TP}, 1\right) \times d_{head} \times 2 \times 2\ \text{bytes}<br>$$</p>
+<p>Llama-3.1-70B 是 80 层、8 个 KV 头、head_dim 128。整个模型每个 token 的 KV 是 320 KiB，TP8 均摊到每卡 40 KiB；TP4×PP2 是 40 层 × 2 头，同样 40 KiB。<code>max()</code> 那一项在 TP 超过 8 之后才起作用：每卡至少留一个 KV 头，TP 再大也不减少每卡 KV。</p>
+<p>估算只用加减乘除，不需要 GPU：</p>
+<figure class="highlight py"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br></pre></td><td class="code"><pre><span class="line">GPU_GIB, UTIL, OVERHEAD = <span class="number">140.4</span>, <span class="number">0.90</span>, <span class="number">3.0</span></span><br><span class="line">W = <span class="number">70.6e9</span> * <span class="number">2</span> / <span class="number">2</span>**<span class="number">30</span>                 <span class="comment"># 权重总量 131.5 GiB</span></span><br><span class="line">LAY = &#123;<span class="string">&quot;TP8&quot;</span>: (<span class="number">8</span>, <span class="number">1</span>, <span class="number">1</span>), <span class="string">&quot;TP4×PP2&quot;</span>: (<span class="number">4</span>, <span class="number">2</span>, <span class="number">1</span>),</span><br><span class="line">       <span class="string">&quot;TP4×DP2&quot;</span>: (<span class="number">4</span>, <span class="number">1</span>, <span class="number">2</span>)&#125;           <span class="comment"># 名称: (TP, PP, DP)</span></span><br><span class="line"><span class="keyword">for</span> name, (tp, pp, dp) <span class="keyword">in</span> LAY.items():</span><br><span class="line">    w = W / (tp * pp)                            <span class="comment"># 每卡权重</span></span><br><span class="line">    heads = <span class="built_in">max</span>(<span class="number">8</span> // tp, <span class="number">1</span>)                      <span class="comment"># 每卡 KV 头</span></span><br><span class="line">    kv = (<span class="number">80</span> // pp) * heads * <span class="number">128</span> * <span class="number">2</span> * <span class="number">2</span>        <span class="comment"># 字节/token/卡</span></span><br><span class="line">    budget = (GPU_GIB * UTIL - w - OVERHEAD) * <span class="number">2</span>**<span class="number">30</span></span><br><span class="line">    pool = <span class="built_in">int</span>(budget / kv)</span><br><span class="line">    <span class="built_in">print</span>(<span class="string">f&quot;<span class="subst">&#123;name:&lt;<span class="number">9</span>&#125;</span> <span class="subst">&#123;w:&gt;<span class="number">5.1</span>f&#125;</span> GiB <span class="subst">&#123;kv // <span class="number">1024</span>:&gt;<span class="number">3</span>&#125;</span> KiB  &quot;</span></span><br><span class="line">          <span class="string">f&quot;<span class="subst">&#123;dp&#125;</span> 池 × <span class="subst">&#123;pool:,&#125;</span> = <span class="subst">&#123;pool * dp:,&#125;</span>&quot;</span>)</span><br></pre></td></tr></table></figure>
+
+<figure class="highlight txt"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">TP8        16.4 GiB  40 KiB  1 池 × 2,802,900 = 2,802,900</span><br><span class="line">TP4×PP2    16.4 GiB  40 KiB  1 池 × 2,802,900 = 2,802,900</span><br><span class="line">TP4×DP2    32.9 GiB  80 KiB  2 池 × 1,185,995 = 2,371,990</span><br></pre></td></tr></table></figure>
+
+<p>TP8 和 TP4×PP2 的容量完全相同。两者都把整份权重和每个 token 的 KV 平摊到 8 张卡上，TP8 是 1 头 × 80 层，PP2 是 2 头 × 40 层，乘出来都是 40 KiB。差别在速度，不在容量。</p>
+<p>TP4×DP2 的总容量少一截。每个副本只用 4 张卡存一整份权重，每卡多占 16.43 GiB，留给 KV 的空间相应变小，每 token 的 KV 又翻倍到 80 KiB。两个池也意味着一个请求只能用所在副本的那一个池，单请求的最长上下文由每池的 119 万 token 决定，不是合计的 239 万。</p>
+<h2 id="启动后核对"><a href="#启动后核对" class="headerlink" title="启动后核对"></a>启动后核对</h2><p>服务加载完，从日志里找三行：</p>
+<table>
+<thead>
+<tr>
+<th>日志</th>
+<th>用来核对什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Model loading took X GiB memory and Y seconds</code></td>
+<td>这张卡的权重，对照估算的每卡权重</td>
+</tr>
+<tr>
+<td><code>Available KV cache memory: X GiB</code></td>
+<td>这张卡实际留给 KV 的空间</td>
+</tr>
+<tr>
+<td><code>GPU KV cache size: N tokens, Maximum concurrency for 8,192 tokens per request: Mx</code></td>
+<td>这个引擎能放多少 token，以及能同时装下几个满长度请求</td>
+</tr>
+</tbody></table>
+<p>最后一行的并发倍数就是 KV 池 token 数除以 <code>--max-model-len</code>。DP 组有两个或四个 EngineCore，日志会打印多行，加总才是服务级容量。</p>
+<table>
+<thead>
+<tr>
+<th>布局</th>
+<th>每卡权重（Model loading took）</th>
+<th>服务级 KV token（GPU KV cache size）</th>
+<th>满长并发</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>TP8</td>
+<td>16.46 GiB（42.62 s）</td>
+<td>2,782,640</td>
+<td>339.68x</td>
+</tr>
+<tr>
+<td>TP4×PP2</td>
+<td>16.46 GiB（10.86 s）</td>
+<td>2,823,248</td>
+<td>344.63x</td>
+</tr>
+<tr>
+<td>TP4×DP2</td>
+<td>32.89 GiB（20.00 s）</td>
+<td>1,199,280 × 2 &#x3D; 2,398,560</td>
+<td>146.40x × 2 &#x3D; 292.80x</td>
+</tr>
+<tr>
+<td>TP2×DP4</td>
+<td>65.74 GiB（28.48 s）</td>
+<td>381,664×2 + 383,344 + 383,296 &#x3D; 1,529,968</td>
+<td>四池合计 186.8x</td>
+</tr>
+</tbody></table>
+<p>TP8 的估算 2,802,900 与日志 2,782,640 差 0.7%，3.0 GiB 的 overhead 假设基本成立。用实测值反推，三组的激活与运行时开销分别是 3.43、1.43、1.97 GiB。TP2×DP4 没有单独记录 <code>Available KV cache memory</code> 这一行，按总预算减权重还剩约 60.6 GiB，由 KV 池和激活共用；四个池按 160 KiB&#x2F;token 算约 58.5 GiB，对得上。</p>
+<p><img src="/images/vllm-dist/mem-layout.svg" alt="四种布局的单卡显存切分与服务级 KV 池：TP8 每卡 16.46 GiB 权重、3.43 GiB 激活、106.47 GiB KV，服务级 2,782,640 token；TP4×PP2 权重相同、激活降到 1.43 GiB、KV 108.47 GiB、2,823,248 token；TP4×DP2 每卡权重 32.89 GiB、激活 1.97 GiB、KV 91.50 GiB，两个池合计 2,398,560 token；TP2×DP4 每卡权重 65.74 GiB，四个小池合计 1,529,968 token"></p>
+<p>激活开销随 TP 变化，方向不太直观。TP8 的 3.43 GiB 比 TP4×DP2 的 1.97 GiB 多出 1.46 GiB，多出来的部分主要是 8 卡全环 AllReduce 的通信缓冲，环越大缓冲越多。TP4×PP2 只有 1.43 GiB，因为每卡只跑 40 层，激活和 CUDA Graph 覆盖的空间都减半。TP 的通信半径只能落在 NVLink 里，一出机器，缓冲和延迟都会变。</p>
+<p><code>nvidia-smi</code> 在这一步帮不上忙。vLLM 启动时就按 0.90 把 KV 空间预分配好，四组的 <code>memory.used</code> 都接近总显存的 90%，看不出权重和 KV 各占多少。它的用处是确认 8 张卡都在跑。</p>
+<h2 id="压测"><a href="#压测" class="headerlink" title="压测"></a>压测</h2><p>每组顺序启动、压完按 Ctrl+C、确认显存释放，再起下一组。压测用 <code>vllm bench serve</code> 扫 1、16、64、128 四档并发：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line">LABEL=tp8   <span class="comment"># 换服务后改为 tp4pp2 / tp4dp2 / tp2dp4</span></span><br><span class="line"><span class="keyword">for</span> C <span class="keyword">in</span> 1 16 64 128; <span class="keyword">do</span></span><br><span class="line">  N=$(( C * <span class="number">8</span> &gt; <span class="number">64</span> ? C * <span class="number">8</span> : <span class="number">64</span> ))</span><br><span class="line">  vllm bench serve \</span><br><span class="line">    --backend openai --base-url http://127.0.0.1:8000 \</span><br><span class="line">    --endpoint /v1/completions --model llama70b --tokenizer <span class="string">&quot;<span class="variable">$MODEL</span>&quot;</span> \</span><br><span class="line">    --dataset-name random --random-input-len 2048 --random-output-len 256 \</span><br><span class="line">    --num-prompts <span class="string">&quot;<span class="variable">$N</span>&quot;</span> --num-warmups 8 --max-concurrency <span class="string">&quot;<span class="variable">$C</span>&quot;</span> \</span><br><span class="line">    --request-rate inf --temperature 0 --ignore-eos --seed 42 \</span><br><span class="line">    --percentile-metrics ttft,tpot,itl --metric-percentiles 50,99 \</span><br><span class="line">    --metadata layout=<span class="string">&quot;<span class="variable">$LABEL</span>&quot;</span> gpus=8 \</span><br><span class="line">    --save-result --result-dir results --result-filename <span class="string">&quot;<span class="variable">$&#123;LABEL&#125;</span>-c<span class="variable">$&#123;C&#125;</span>.json&quot;</span></span><br><span class="line"><span class="keyword">done</span></span><br></pre></td></tr></table></figure>
+
+<p><code>--request-rate inf</code> 让请求一完成就补上下一个，测的是给定并发下的稳态延迟。<code>--ignore-eos</code> 保证每个请求都生成满 256 个 token，四组工作量相同。<code>--seed 42</code> 让四组拿到同一批随机 prompt。C&#x3D;128 正好等于服务级上限，再往上加只会让请求在服务端排队。</p>
+<p>压测期间另开终端抓 <code>/metrics</code>，记下 <code>num_preemptions_total</code> 的差值。四组、四档并发，差值全是 0，说明没有请求因为 KV 不够被抢占重算，延迟数据是干净的。</p>
+<h2 id="结果"><a href="#结果" class="headerlink" title="结果"></a>结果</h2><table>
+<thead>
+<tr>
+<th>layout</th>
+<th align="right">conc</th>
+<th align="right">ok&#x2F;fail</th>
+<th align="right">TTFT p50</th>
+<th align="right">TTFT p99</th>
+<th align="right">TPOT p50</th>
+<th align="right">TPOT p99</th>
+<th align="right">out tok&#x2F;s</th>
+<th align="right">tok&#x2F;s&#x2F;GPU</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>TP8</td>
+<td align="right">1</td>
+<td align="right">64&#x2F;0</td>
+<td align="right">323</td>
+<td align="right">326</td>
+<td align="right">8.9</td>
+<td align="right">8.9</td>
+<td align="right">99</td>
+<td align="right">12</td>
+</tr>
+<tr>
+<td>TP8</td>
+<td align="right">16</td>
+<td align="right">128&#x2F;0</td>
+<td align="right">2,951</td>
+<td align="right">4,743</td>
+<td align="right">18.1</td>
+<td align="right">28.1</td>
+<td align="right">544</td>
+<td align="right">68</td>
+</tr>
+<tr>
+<td>TP8</td>
+<td align="right">64</td>
+<td align="right">512&#x2F;0</td>
+<td align="right">4,633</td>
+<td align="right">17,769</td>
+<td align="right">72.7</td>
+<td align="right">89.7</td>
+<td align="right">703</td>
+<td align="right">88</td>
+</tr>
+<tr>
+<td>TP8</td>
+<td align="right">128</td>
+<td align="right">1024&#x2F;0</td>
+<td align="right">3,499</td>
+<td align="right">35,158</td>
+<td align="right">161.8</td>
+<td align="right">171.6</td>
+<td align="right">727</td>
+<td align="right">91</td>
+</tr>
+<tr>
+<td>TP4×PP2</td>
+<td align="right">1</td>
+<td align="right">64&#x2F;0</td>
+<td align="right">585</td>
+<td align="right">589</td>
+<td align="right">13.7</td>
+<td align="right">13.7</td>
+<td align="right">63</td>
+<td align="right">8</td>
+</tr>
+<tr>
+<td>TP4×PP2</td>
+<td align="right">16</td>
+<td align="right">128&#x2F;0</td>
+<td align="right">3,344</td>
+<td align="right">8,884</td>
+<td align="right">38.2</td>
+<td align="right">49.0</td>
+<td align="right">312</td>
+<td align="right">39</td>
+</tr>
+<tr>
+<td>TP4×PP2</td>
+<td align="right">64</td>
+<td align="right">512&#x2F;0</td>
+<td align="right">6,649</td>
+<td align="right">33,736</td>
+<td align="right">140.6</td>
+<td align="right">166.1</td>
+<td align="right">380</td>
+<td align="right">48</td>
+</tr>
+<tr>
+<td>TP4×PP2</td>
+<td align="right">128</td>
+<td align="right">1024&#x2F;0</td>
+<td align="right">6,682</td>
+<td align="right">67,001</td>
+<td align="right">304.5</td>
+<td align="right">323.7</td>
+<td align="right">386</td>
+<td align="right">48</td>
+</tr>
+<tr>
+<td>TP4×DP2</td>
+<td align="right">1</td>
+<td align="right">64&#x2F;0</td>
+<td align="right">586</td>
+<td align="right">594</td>
+<td align="right">13.5</td>
+<td align="right">13.5</td>
+<td align="right">63</td>
+<td align="right">8</td>
+</tr>
+<tr>
+<td>TP4×DP2</td>
+<td align="right">16</td>
+<td align="right">128&#x2F;0</td>
+<td align="right">1,174</td>
+<td align="right">4,488</td>
+<td align="right">26.3</td>
+<td align="right">34.9</td>
+<td align="right">486</td>
+<td align="right">61</td>
+</tr>
+<tr>
+<td>TP4×DP2</td>
+<td align="right">64</td>
+<td align="right">512&#x2F;0</td>
+<td align="right">2,854</td>
+<td align="right">17,696</td>
+<td align="right">71.4</td>
+<td align="right">114.7</td>
+<td align="right">709</td>
+<td align="right">89</td>
+</tr>
+<tr>
+<td>TP4×DP2</td>
+<td align="right">128</td>
+<td align="right">1024&#x2F;0</td>
+<td align="right">6,613</td>
+<td align="right">33,799</td>
+<td align="right">144.8</td>
+<td align="right">165.3</td>
+<td align="right">757</td>
+<td align="right">95</td>
+</tr>
+<tr>
+<td>TP2×DP4</td>
+<td align="right">1</td>
+<td align="right">64&#x2F;0</td>
+<td align="right">1,089</td>
+<td align="right">1,093</td>
+<td align="right">23.2</td>
+<td align="right">23.3</td>
+<td align="right">37</td>
+<td align="right">5</td>
+</tr>
+<tr>
+<td>TP2×DP4</td>
+<td align="right">16</td>
+<td align="right">128&#x2F;0</td>
+<td align="right">1,159</td>
+<td align="right">5,385</td>
+<td align="right">36.4</td>
+<td align="right">55.2</td>
+<td align="right">359</td>
+<td align="right">45</td>
+</tr>
+<tr>
+<td>TP2×DP4</td>
+<td align="right">64</td>
+<td align="right">512&#x2F;0</td>
+<td align="right">1,432</td>
+<td align="right">17,116</td>
+<td align="right">84.2</td>
+<td align="right">138.2</td>
+<td align="right">643</td>
+<td align="right">80</td>
+</tr>
+<tr>
+<td>TP2×DP4</td>
+<td align="right">128</td>
+<td align="right">1024&#x2F;0</td>
+<td align="right">9,701</td>
+<td align="right">34,017</td>
+<td align="right">134.2</td>
+<td align="right">164.3</td>
+<td align="right">730</td>
+<td align="right">91</td>
+</tr>
+</tbody></table>
+<p>延迟单位 ms，<code>out tok/s</code> 是输出吞吐。</p>
+<p><img src="/images/vllm-dist/bench-scaling.svg" alt="四种布局的吞吐与延迟曲线：C=64 之后 TP8 与 TP4×DP2 的吞吐贴在一起，128 并发时 757 对 727，TP4×PP2 停在 386；TTFT p50 在 16/64 并发下 DP 组明显更低（1.17s、2.85s 对 2.95s、4.63s），128 并发下 TP8 反超（3.50s 对 6.61s）；TPOT p50 在单并发从 8.9 ms 排到 23.2 ms，128 并发时四组收在 134 到 305 ms"></p>
+<h2 id="单并发：每卡权重决定-TPOT"><a href="#单并发：每卡权重决定-TPOT" class="headerlink" title="单并发：每卡权重决定 TPOT"></a>单并发：每卡权重决定 TPOT</h2><p>C&#x3D;1 的 TPOT p50 是 8.9（TP8）、13.7（TP4×PP2）、13.5（TP4×DP2）、23.2（TP2×DP4）ms。decode 每生成一个 token，要把本卡上的权重完整读一遍；batch&#x3D;1 时算力闲着，TPOT 基本跟着每卡权重走：16.46、16.46、32.89、65.74 GiB。</p>
+<p>23.2 除以 8.9 是 2.6，比权重比的 4 小。每次 decode 还要读 KV、做 AllReduce、走一遍调度，这些固定开销不随权重变薄而消失，在 TP8 里占的比例更大，把差距压了下来。</p>
+<p>TTFT 在同一档也按卡数排开：TP8 323 ms，两个 TP4 组 585 和 586 ms。prefill 只有一次前向，8 卡对 4 卡，接近两倍。</p>
+<p>TP4×PP2 的 585 ms 和 13.7 ms 与 TP4×DP2 几乎一样。单并发时流水线里只有一个请求，两段只能轮流跑，同一时刻只有一段在算，等价于 4 卡，还要多付一次 micro-batch 的填充。</p>
+<h2 id="高并发：算力与通信"><a href="#高并发：算力与通信" class="headerlink" title="高并发：算力与通信"></a>高并发：算力与通信</h2><p>H20-3e 的 BF16 算力是 148 TFLOPs，HBM 带宽 4 TB&#x2F;s，两者相除得到拐点 37。每个副本的 batch 越过 37 之后，每步的时间由算力而不是权重读取决定。</p>
+<p>TP8 在 C&#x3D;64 时 batch 就到 64，越过拐点。TP4×DP2 的两个副本各 32，刚好卡在拐点下方，所以 C&#x3D;64 两组打平（703 对 709），C&#x3D;128 时每副本 64，TP4×DP2 反超到 757 对 727。</p>
+<p>反超的差额来自 AllReduce。Ring AllReduce 每卡搬的字节数是：</p>
+<p>$$<br>V &#x3D; S \times 2 \times \frac{TP-1}{TP}<br>$$</p>
+<p>TP8 每卡搬 1.75 份激活，TP4 搬 1.5 份；TP 小，环也短，单卡平均 P2P 带宽还能再高一点。同一份计算量下，TP4 的通信更便宜。</p>
+<p>DP2 另有一份收益：两个 EngineCore 每步各算 8192 token，合计 16K，TP8 只有一个引擎，一步 8K。单步能处理的输入 token 因此翻倍，这一点在下一节的 TTFT 里看得更清楚。</p>
+<h2 id="PP2：两段流水线的代价"><a href="#PP2：两段流水线的代价" class="headerlink" title="PP2：两段流水线的代价"></a>PP2：两段流水线的代价</h2><p>TP4×PP2 在四档并发下都没赢过，C&#x3D;1 是 63 token&#x2F;s，C&#x3D;128 也只有 386。稳态下两段各自处理不同的 micro-batch，每个 micro-batch 都要流经两段，等于把权重读了两遍；同样的 token 数，权重读取是 TP8 的两倍。</p>
+<p>386 与单个 TP4 副本的 378（757 ÷ 2）基本相同。8 张卡按 PP2 组起来，吞吐等于一个 4 卡副本，另外 4 张卡的工作被权重重读抵掉了。TTFT p99 67.0 s、TPOT p99 323.7 ms 也是四组里最差的。</p>
+<p>代价在所有并发下都在：C&#x3D;16 是 312 对 544，C&#x3D;64 是 380 对 703，C&#x3D;128 是 386 对 727，比例稳定在 53% 到 57%。</p>
+<h2 id="TTFT-的三种情形"><a href="#TTFT-的三种情形" class="headerlink" title="TTFT 的三种情形"></a>TTFT 的三种情形</h2><h3 id="队尾请求决定-p99"><a href="#队尾请求决定-p99" class="headerlink" title="队尾请求决定 p99"></a>队尾请求决定 p99</h3><p>请求一次性投满队列，p99 那个请求排在队列最深处，前面压着几十个请求，要等它们把 prefill 和 256 个输出 token 跑完才轮到自己。prefill 里 attention 占比低，主要吃算力，p99 随并发近似线性：TP8 从 C&#x3D;16 的 4.7 s 涨到 C&#x3D;64 的 17.8 s、C&#x3D;128 的 35.2 s。TP4×DP2 的 33.8 s 略低，AllReduce 通信量少一点。</p>
+<h3 id="混合批次下的-p50"><a href="#混合批次下的-p50" class="headerlink" title="混合批次下的 p50"></a>混合批次下的 p50</h3><p>C&#x3D;16 和 C&#x3D;64 的 p50 落在混合批次：prefill 和已有请求的 decode 拼在同一步里，新请求的首 token 只要等一个 prefill 时间片。DP2 有两个引擎、单步 16K token，队列消化得更快，C&#x3D;16 是 1.17 s 对 2.95 s，C&#x3D;64 是 2.85 s 对 4.63 s。TP2×DP4 四个引擎，这两档更低，分别是 1.16 s 和 1.43 s。</p>
+<h3 id="128-并发的波次同步"><a href="#128-并发的波次同步" class="headerlink" title="128 并发的波次同步"></a>128 并发的波次同步</h3><p>C&#x3D;128 正好打满服务级上限。TP8 一个引擎接住全部 128 个请求，排在一个队列里依次 prefill，p50 是 3.50 s。DP2 每个副本只能接 64 个，副本之间不保证同步，同一时刻到达的请求里有一部分要等下一轮 prefill，p50 升到 6.61 s。TP2×DP4 每副本 32 个，波次更碎，9.70 s。</p>
+<p>p99 和 p50 拉得很开，因为两者对应队列的两个位置。p50 落在队列前半段，只等几个 prefill 时间片；p99 落在队尾，等的是前面几十个请求把 prefill 和完整输出跑完。</p>
+<h2 id="怎么选"><a href="#怎么选" class="headerlink" title="怎么选"></a>怎么选</h2><p>单请求延迟敏感就上大 TP。TP8 的 8.9 ms TPOT 只有 TP4 组的 66%、TP2 组的 38%，代价是每卡要留 3.43 GiB 给通信缓冲。</p>
+<p>要高并发吞吐就取能装下的最小 TP 再叠 DP。TP4×DP2 在 128 并发是 757 token&#x2F;s、每卡 95，比 TP8 高 4%。前提是单请求上下文放得进一个池（本例每池 119 万 token），长上下文负载下 DP 会先触发抢占。</p>
+<p>单机内不要用 PP。它在四档并发下都只有 TP8 的一半上下，8 张卡只跑出一个 4 卡副本的量。</p>
+<p>TP2×DP4 是极限换吞吐的选项：每卡权重 65.74 GiB，四个池合计只有 TP8 的 55%，要等并发堆到每个副本都接近拐点才追平。本次 128 并发刚好够，它的 TPOT p50 134.2 ms 是四组最低。</p>
+<p>结论要带上负载写。「128 并发、输入 2048、输出 256 时 TP4×DP2 吞吐更高」是一条能复测的结论；「DP 比 TP 好」换成长上下文或者低并发就不成立。</p>
+<h2 id="参考链接"><a href="#参考链接" class="headerlink" title="参考链接"></a>参考链接</h2><ul>
+<li>原文教程：<a target="_blank" rel="noopener" href="https://caomaolufei.github.io/AIInfraGuide/guides/%E6%A8%A1%E5%9D%97%E5%9B%9B-%E6%8E%A8%E7%90%86%E4%BC%98%E5%8C%96/%E7%AC%AC6%E7%AB%A0-%E5%88%86%E5%B8%83%E5%BC%8F%E6%8E%A8%E7%90%86/66-vllm%E5%88%86%E5%B8%83%E5%BC%8F%E9%83%A8%E7%BD%B2%E5%AE%9E%E6%88%98/">6.6 vLLM 分布式部署实战</a></li>
+</ul>
+</article><div class="post-copyright"><div class="post-copyright__author"><span class="post-copyright-meta"><i class="fas fa-circle-user fa-fw"></i>文章作者: </span><span class="post-copyright-info"><a href="https://hebangwen.github.io">何榜文</a></span></div><div class="post-copyright__type"><span class="post-copyright-meta"><i class="fas fa-square-arrow-up-right fa-fw"></i>文章链接: </span><span class="post-copyright-info"><a href="https://hebangwen.github.io/2026/11/24/vllm-8-gpu-parallel-layouts/">https://hebangwen.github.io/2026/11/24/vllm-8-gpu-parallel-layouts/</a></span></div><div class="post-copyright__notice"><span class="post-copyright-meta"><i class="fas fa-circle-exclamation fa-fw"></i>版权声明: </span><span class="post-copyright-info">本博客所有文章除特别声明外，均采用 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank">CC BY-NC-SA 4.0</a> 许可协议。转载请注明来源 <a href="https://hebangwen.github.io" target="_blank">何榜文</a>！</span></div></div><div class="tag_share"><div class="post-meta__tag-list"><a class="post-meta__tags" href="/tags/%E6%80%A7%E8%83%BD%E4%BC%98%E5%8C%96/">性能优化</a><a class="post-meta__tags" href="/tags/vLLM/">vLLM</a><a class="post-meta__tags" href="/tags/%E5%88%86%E5%B8%83%E5%BC%8F%E6%8E%A8%E7%90%86/">分布式推理</a><a class="post-meta__tags" href="/tags/%E5%BC%A0%E9%87%8F%E5%B9%B6%E8%A1%8C/">张量并行</a><a class="post-meta__tags" href="/tags/%E6%B5%81%E6%B0%B4%E7%BA%BF%E5%B9%B6%E8%A1%8C/">流水线并行</a><a class="post-meta__tags" href="/tags/%E6%95%B0%E6%8D%AE%E5%B9%B6%E8%A1%8C/">数据并行</a><a class="post-meta__tags" href="/tags/H20/">H20</a></div><div class="post-share"><div class="social-share" data-image="https://avatars.githubusercontent.com/u/32662175" data-sites="facebook,x,wechat,weibo,qq"></div><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/butterfly-extsrc@1.1.6/sharejs/dist/css/share.min.css" media="print" onload="this.media='all'"><script src="https://cdn.jsdelivr.net/npm/butterfly-extsrc@1.1.6/sharejs/dist/js/social-share.min.js" defer></script></div></div><nav class="pagination-post" id="pagination"><a class="pagination-related" href="/2026/11/30/deepseek-v3-mla/" title="DeepSeek-V3 的 MLA：每个 token 为什么只缓存 576 个数"><div class="cover" style="background: var(--default-bg-color)"></div><div class="info"><div class="info-1"><div class="info-item-1">上一篇</div><div class="info-item-2">DeepSeek-V3 的 MLA：每个 token 为什么只缓存 576 个数</div></div><div class="info-2"><div class="info-item-1">DeepSeek-V3 有 128 个注意力头，但每层的 KV cache 可以只为每个 token 存 576 个数，而不是逐头展开后的 40,960 个。MLA（Multi-Head Latent Attention）先把 K 和 V 压进一份共享向量，解码时再用 absorb 调整乘法顺序：打分之前把 K 投影挪到 query 一侧，聚合之后才做 V 投影。历史 token 的 K 和 V 因此不必展开。 展开 MHA：512 维如何变成每头的 K 和 V自回归解码每次只生成一个新 token，但这个 token 的 query 要读此前所有可见位置的 K 和 V。缓存这些张量可以免去重算，却会让缓存随上下文线性增长。第一张图对应 官方推理代码里的 naive 分支。低秩投影已经在这里出现，不过这个分支仍把展开后的 K 和 V 写入缓存。  读图时先分清两个瓶颈。Q 路经过 wq_a → RMSNorm → wq_b，1536 维的中间量只为当前 query 服务，不进入 KV cache。图上把这类投影标成 LoRA；这里指模型自带的低秩分解，不是加载到已有权重上的微调适...</div></div></div></a><a class="pagination-related" href="/2026/11/18/rknn-reduce-sum-to-conv/" title="ReduceSum 变 Conv，以及大 K 的 down_proj 会不会被自动切分"><div class="cover" style="background: var(--default-bg-color)"></div><div class="info text-right"><div class="info-1"><div class="info-item-1">下一篇</div><div class="info-item-2">ReduceSum 变 Conv，以及大 K 的 down_proj 会不会被自动切分</div></div><div class="info-2"><div class="info-item-1">把 down_proj(4096→1024) 按输入通道切成 4 个 1024→1024 再求和，RK3588 上 MLP 单帧从 70.6 ms 降到 35.7 ms。这是我 2025 年 7 月在 rknn-toolkit2 的 issue #400 里手工做的优化，当时留下两个问题：转换器为什么要把图里的 ReduceSum 改成 Conv，它能不能自己把大 K 的卷积切开。对照 2.3.0、2.3.2、2.5.0 三个正式版，前一个问题的答案是 dims 模块里一条 2.3.2 重新启用的编译期规则，多出来的 Transpose 到 2.5.0 才修掉；后一个有两套机制，默认都未必会切。 问题：down_proj 只用上 17% 的 MACRKNN 是 Rockchip 的 NPU 推理栈：PC 上的 rknn-toolkit2 把模型编译成 .rknn，板上的 librknnrt.so 按层执行。RK3588 的 NPU 沿输出通道展开算力。vision encoder 的 MLP 里，up_proj(1024→4096) 和 down_proj(4096→1024) ...</div></div></div></a></nav><div class="relatedPosts"><div class="headline"><i class="fas fa-thumbs-up fa-fw"></i><span>相关推荐</span></div><div class="relatedPosts-list"><a class="pagination-related" href="/2026/05/13/mnn-vision-encoder-memory-leak-fix/" title="MNN Vision Encoder 内存泄漏修复与性能分析"><div class="cover" style="background: var(--default-bg-color)"></div><div class="info text-center"><div class="info-1"><div class="info-item-1"><i class="far fa-calendar-alt fa-fw"></i> 2026-05-13</div><div class="info-item-2">MNN Vision Encoder 内存泄漏修复与性能分析</div></div><div class="info-2"><div class="info-item-1">问题背景在 MNN LLM 的 multimodal 推理场景中，当多次调用视觉编码器（vision encoder）时，观察到两个严重问题：  推理延迟随调用次数持续增长（内存泄漏 + 延迟增加） OpenCL 后端下延迟增长尤其严重，15 次调用后延迟膨胀 2.6 倍  本文详细分析三个根因及修复方案，并给出修复前后的真实性能对比数据。   根因一：Vision Encoder 错误共享 LLM 的 KVCache问题分析MNN 的 multimodal 架构中，LLM backbone 和 vision&#x2F;audio processor 各自维护独立的 RuntimeManager。然而在 Omni::load() 中，processor 的 runtime manager 会调用 setRuntimeHint()，该方法设置了 KVCACHE_INFO hint 指向 LLM 的 KVMeta： 123456// llm.cpp - setRuntimeHintvoid Llm::setRuntimeHint(std::shared_ptr&lt;RuntimeM...</div></div></div></a><a class="pagination-related" href="/2026/03/19/torch-chunked-gated-delta-rule-optimization/" title="Torch Chunked Gated Delta Rule 并行优化指南"><div class="cover" style="background: var(--default-bg-color)"></div><div class="info text-center"><div class="info-1"><div class="info-item-1"><i class="far fa-calendar-alt fa-fw"></i> 2026-03-19</div><div class="info-item-2">Torch Chunked Gated Delta Rule 并行优化指南</div></div><div class="info-2"><div class="info-item-1">引言在实现 Chunked Gated Delta Rule 时，原始代码中存在两个明显的性能瓶颈，阻碍了 GPU 并行计算的高效执行。本文将详细分析这两个问题，并提供针对性的优化方案。 原始代码分析以下是原始实现中的关键代码片段： 12345678910111213141516171819202122232425262728293031323334def torch_chunk_gated_delta_rule(    query, key, value, g, beta,    chunk_size=64, initial_state=None,    output_final_state=False, use_qk_l2norm_in_kernel=False,):    # ... 省略初始化和 reshape 代码 ...        mask = torch.triu(torch.ones(chunk_size, chunk_size, dtype=torch.bool, device=query.device), diagonal=0)        # chun...</div></div></div></a><a class="pagination-related" href="/2026/11/18/rknn-reduce-sum-to-conv/" title="ReduceSum 变 Conv，以及大 K 的 down_proj 会不会被自动切分"><div class="cover" style="background: var(--default-bg-color)"></div><div class="info text-center"><div class="info-1"><div class="info-item-1"><i class="far fa-calendar-alt fa-fw"></i> 2026-11-18</div><div class="info-item-2">ReduceSum 变 Conv，以及大 K 的 down_proj 会不会被自动切分</div></div><div class="info-2"><div class="info-item-1">把 down_proj(4096→1024) 按输入通道切成 4 个 1024→1024 再求和，RK3588 上 MLP 单帧从 70.6 ms 降到 35.7 ms。这是我 2025 年 7 月在 rknn-toolkit2 的 issue #400 里手工做的优化，当时留下两个问题：转换器为什么要把图里的 ReduceSum 改成 Conv，它能不能自己把大 K 的卷积切开。对照 2.3.0、2.3.2、2.5.0 三个正式版，前一个问题的答案是 dims 模块里一条 2.3.2 重新启用的编译期规则，多出来的 Transpose 到 2.5.0 才修掉；后一个有两套机制，默认都未必会切。 问题：down_proj 只用上 17% 的 MACRKNN 是 Rockchip 的 NPU 推理栈：PC 上的 rknn-toolkit2 把模型编译成 .rknn，板上的 librknnrt.so 按层执行。RK3588 的 NPU 沿输出通道展开算力。vision encoder 的 MLP 里，up_proj(1024→4096) 和 down_proj(4096→1024) ...</div></div></div></a><a class="pagination-related" href="/2026/03/18/SonicMoE-Accelerating-MoE/" title="SonicMoE - 加速 MoE 模型的 IO 与 Tile 感知优化"><div class="cover" style="background: var(--default-bg-color)"></div><div class="info text-center"><div class="info-1"><div class="info-item-1"><i class="far fa-calendar-alt fa-fw"></i> 2026-03-18</div><div class="info-item-2">SonicMoE - 加速 MoE 模型的 IO 与 Tile 感知优化</div></div><div class="info-2"><div class="info-item-1">SonicMoE: 加速 MoE 模型的 IO 与 Tile 感知优化 论文地址: https://arxiv.org/abs/2512.14080代码开源: https://github.com/Dao-AILab/sonic-moe作者: Wentao Guo, Mayank Mishra, Xinle Cheng, Ion Stoica, Tri Dao  背景：MoE 模型的趋势与挑战近年来，混合专家模型 (Mixture of Experts, MoE) 已成为扩展大语言模型的主流架构。与 Dense 模型相比，MoE 可以在不显著增加计算成本的前提下大幅提升参数量。 MoE 的两个核心趋势从最新的开源模型（如 DeepSeek-V3、Qwen3 MoE、Kimi K2）可以看出两个明显的趋势：  细粒度 (Fine-grained): 专家的中间维度越来越小  Mixtral 8x22B: d&#x2F;n &#x3D; 0.38 DeepSeek-V3: d&#x2F;n &#x3D; 3.50 Qwen3-Next: d&#x2F;n &#x3D; 4.00   ...</div></div></div></a></div></div></div><div class="aside-content" id="aside-content"><div class="card-widget card-info text-center"><div class="avatar-img"><img src="https://avatars.githubusercontent.com/u/32662175" onerror="this.onerror=null;this.src='/img/friend_404.gif'" alt="avatar"/></div><div class="author-info-name">何榜文</div><div class="author-info-description">端侧 AI 推理、算子优化与论文细读的记录。</div><div class="site-data"><a href="/archives/"><div class="headline">文章</div><div class="length-num">60</div></a><a href="/tags/"><div class="headline">标签</div><div class="length-num">126</div></a><a href="/categories/"><div class="headline">分类</div><div class="length-num">11</div></a></div><a id="card-info-btn" target="_blank" rel="noopener" href="https://github.com/hebangwen"><i class="https://avatars.githubusercontent.com/u/32662175"></i><span>Follow Me</span></a></div><div class="card-widget card-announcement"><div class="item-headline"><i class="fas fa-bullhorn fa-shake"></i><span>公告</span></div><div class="announcement_content">One week is 2% of a year</div></div><div class="sticky_layout"><div class="card-widget" id="card-toc"><div class="item-headline"><i class="fas fa-stream"></i><span>目录</span><span class="toc-percentage"></span></div><div class="toc-content"><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#%E7%8E%AF%E5%A2%83%E4%B8%8E%E5%AF%B9%E7%85%A7%E5%8F%98%E9%87%8F"><span class="toc-number">1.</span> <span class="toc-text">环境与对照变量</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%90%AF%E5%8A%A8%E5%89%8D%E7%AE%97%E8%B4%A6"><span class="toc-number">2.</span> <span class="toc-text">启动前算账</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%90%AF%E5%8A%A8%E5%90%8E%E6%A0%B8%E5%AF%B9"><span class="toc-number">3.</span> <span class="toc-text">启动后核对</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8E%8B%E6%B5%8B"><span class="toc-number">4.</span> <span class="toc-text">压测</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E7%BB%93%E6%9E%9C"><span class="toc-number">5.</span> <span class="toc-text">结果</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8D%95%E5%B9%B6%E5%8F%91%EF%BC%9A%E6%AF%8F%E5%8D%A1%E6%9D%83%E9%87%8D%E5%86%B3%E5%AE%9A-TPOT"><span class="toc-number">6.</span> <span class="toc-text">单并发：每卡权重决定 TPOT</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E9%AB%98%E5%B9%B6%E5%8F%91%EF%BC%9A%E7%AE%97%E5%8A%9B%E4%B8%8E%E9%80%9A%E4%BF%A1"><span class="toc-number">7.</span> <span class="toc-text">高并发：算力与通信</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#PP2%EF%BC%9A%E4%B8%A4%E6%AE%B5%E6%B5%81%E6%B0%B4%E7%BA%BF%E7%9A%84%E4%BB%A3%E4%BB%B7"><span class="toc-number">8.</span> <span class="toc-text">PP2：两段流水线的代价</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#TTFT-%E7%9A%84%E4%B8%89%E7%A7%8D%E6%83%85%E5%BD%A2"><span class="toc-number">9.</span> <span class="toc-text">TTFT 的三种情形</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E9%98%9F%E5%B0%BE%E8%AF%B7%E6%B1%82%E5%86%B3%E5%AE%9A-p99"><span class="toc-number">9.1.</span> <span class="toc-text">队尾请求决定 p99</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E6%B7%B7%E5%90%88%E6%89%B9%E6%AC%A1%E4%B8%8B%E7%9A%84-p50"><span class="toc-number">9.2.</span> <span class="toc-text">混合批次下的 p50</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#128-%E5%B9%B6%E5%8F%91%E7%9A%84%E6%B3%A2%E6%AC%A1%E5%90%8C%E6%AD%A5"><span class="toc-number">9.3.</span> <span class="toc-text">128 并发的波次同步</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E6%80%8E%E4%B9%88%E9%80%89"><span class="toc-number">10.</span> <span class="toc-text">怎么选</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8F%82%E8%80%83%E9%93%BE%E6%8E%A5"><span class="toc-number">11.</span> <span class="toc-text">参考链接</span></a></li></ol></div></div><div class="card-widget card-recent-post"><div class="item-headline"><i class="fas fa-history"></i><span>最新文章</span></div><div class="aside-list"><div class="aside-list-item no-cover"><div class="content"><a class="title" href="/2026/11/30/deepseek-v3-mla/" title="DeepSeek-V3 的 MLA：每个 token 为什么只缓存 576 个数">DeepSeek-V3 的 MLA：每个 token 为什么只缓存 576 个数</a><time datetime="2026-11-30T13:30:00.000Z" title="发表于 2026-11-30 21:30:00">2026-11-30</time></div></div><div class="aside-list-item no-cover"><div class="content"><a class="title" href="/2026/11/24/vllm-8-gpu-parallel-layouts/" title="在 8 张 H20-3e 上切 Llama-3.1-70B：vLLM 四种并行布局的 KV 账与压测">在 8 张 H20-3e 上切 Llama-3.1-70B：vLLM 四种并行布局的 KV 账与压测</a><time datetime="2026-11-24T14:10:00.000Z" title="发表于 2026-11-24 22:10:00">2026-11-24</time></div></div><div class="aside-list-item no-cover"><div class="content"><a class="title" href="/2026/11/18/rknn-reduce-sum-to-conv/" title="ReduceSum 变 Conv，以及大 K 的 down_proj 会不会被自动切分">ReduceSum 变 Conv，以及大 K 的 down_proj 会不会被自动切分</a><time datetime="2026-11-18T02:10:00.000Z" title="发表于 2026-11-18 10:10:00">2026-11-18</time></div></div><div class="aside-list-item no-cover"><div class="content"><a class="title" href="/2026/11/12/supermimic-differentiable-world-model/" title="SuperMimic：单卡三小时跑赢 128 卡集群，省下的算力从哪来">SuperMimic：单卡三小时跑赢 128 卡集群，省下的算力从哪来</a><time datetime="2026-11-12T15:55:00.000Z" title="发表于 2026-11-12 23:55:00">2026-11-12</time></div></div><div class="aside-list-item no-cover"><div class="content"><a class="title" href="/2026/11/10/dsh-magpie-usage-panel/" title="给 DeepSeek Harness 写一个插件：把 Magpie 的用量摊在侧栏里">给 DeepSeek Harness 写一个插件：把 Magpie 的用量摊在侧栏里</a><time datetime="2026-11-09T17:05:00.000Z" title="发表于 2026-11-10 01:05:00">2026-11-10</time></div></div></div></div></div></div></main><footer id="footer"><div class="footer-other"><div class="footer-copyright"><span class="copyright">&copy;&nbsp;2025 - 2026 By 何榜文</span><span class="framework-info"><span>框架 </span><a target="_blank" rel="noopener" href="https://hexo.io">Hexo 7.3.0</a><span class="footer-separator">|</span><span>主题 </span><a target="_blank" rel="noopener" href="https://github.com/jerryc127/hexo-theme-butterfly">Butterfly 5.5.4</a></span></div></div></footer></div><div id="rightside"><div id="rightside-config-hide"><button id="readmode" type="button" title="阅读模式"><i class="fas fa-book-open"></i></button><button id="darkmode" type="button" title="日间和夜间模式切换"><i class="fas fa-adjust"></i></button><button id="hide-aside-btn" type="button" title="单栏和双栏切换"><i class="fas fa-arrows-alt-h"></i></button></div><div id="rightside-config-show"><button id="rightside-config" type="button" title="设置"><i class="fas fa-cog fa-spin"></i></button><button class="close" id="mobile-toc-button" type="button" title="目录"><i class="fas fa-list-ul"></i></button><button id="go-up" type="button" title="回到顶部"><span class="scroll-percent"></span><i class="fas fa-arrow-up"></i></button></div></div><div><script src="/js/utils.js?v=5.5.4"></script><script src="/js/main.js?v=5.5.4"></script><div class="js-pjax"><script>(() => {
+  const loadMathjax = () => {
+    if (!window.MathJax) {
+      window.MathJax = {
+        loader: {
+          load: [
+            // Four font extension packages (optional)
+            //- '[tex]/bbm',
+            //- '[tex]/bboldx',
+            //- '[tex]/dsfont',
+            '[tex]/mhchem'
+          ],
+          paths: {
+            'mathjax-newcm': '[mathjax]/../@mathjax/mathjax-newcm-font',
+
+            //- // Four font extension packages (optional)
+            //- 'mathjax-bbm-extension': '[mathjax]/../@mathjax/mathjax-bbm-font-extension',
+            //- 'mathjax-bboldx-extension': '[mathjax]/../@mathjax/mathjax-bboldx-font-extension',
+            //- 'mathjax-dsfont-extension': '[mathjax]/../@mathjax/mathjax-dsfont-font-extension',
+            'mathjax-mhchem-extension': '[mathjax]/../@mathjax/mathjax-mhchem-font-extension'
+          }
+        },
+        output: {
+          font: 'mathjax-newcm',
+        },
+        tex: {
+          inlineMath: [['$', '$'], ['\\(', '\\)']],
+          tags: 'none',
+          packages: {
+            '[+]': [
+              'mhchem'
+            ]
+          }
+        },
+        chtml: {
+          scale: 1.1
+        },
+        options: {
+          enableMenu: true,
+          menuOptions: {
+            settings: {
+              enrich: false  // Turn off Braille and voice narration text automatic generation
+            }
+          },
+          renderActions: {
+            findScript: [10, doc => {
+              for (const node of document.querySelectorAll('script[type^="math/tex"]')) {
+                const display = !!node.type.match(/; *mode=display/)
+                const math = new doc.options.MathItem(node.textContent, doc.inputJax[0], display)
+                const text = document.createTextNode('')
+                node.parentNode.replaceChild(text, node)
+                math.start = {node: text, delim: '', n: 0}
+                math.end = {node: text, delim: '', n: 0}
+                doc.math.push(math)
+              }
+            }, '']
+          }
+        }
+      }
+
+      const script = document.createElement('script')
+      script.src = 'https://cdn.jsdelivr.net/npm/mathjax@4.1.0/tex-mml-chtml.min.js'
+      script.id = 'MathJax-script'
+      script.async = true
+      document.head.appendChild(script)
+    } else {
+      MathJax.startup.document.state(0)
+      MathJax.texReset()
+      MathJax.typesetPromise()
+    }
+  }
+
+  btf.addGlobalFn('encrypt', loadMathjax, 'mathjax')
+  window.pjax ? loadMathjax() : window.addEventListener('load', loadMathjax)
+})()</script></div><script src="/js/index-list.js?v=20261031" defer></script><script src="/js/hero.js?v=20261031" defer></script><script src="/js/pv.js?v=20261103" defer></script><script src="/js/post.js?v=20261031" defer></script><script src="https://cdn.jsdelivr.net/npm/butterfly-extsrc@1.1.6/dist/activate-power-mode.min.js"></script><script>POWERMODE.colorful = true;
+POWERMODE.shake = true;
+POWERMODE.mobile = false;
+document.body.addEventListener('input', POWERMODE);
+</script></div></body></html>
