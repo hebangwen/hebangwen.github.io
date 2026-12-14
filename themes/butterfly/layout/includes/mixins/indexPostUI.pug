@@ -1,30 +1,9 @@
 mixin indexPostUI()
   - const indexLayout = theme.index_layout
   - const masonryLayoutClass = [6, 7].includes(indexLayout) ? 'masonry' : ''
-  -
-    const indexPosts = page.posts.toArray()
-    const monthCounts = {}
-    indexPosts.forEach(post => {
-      const month = post.date.format('YYYY-MM')
-      monthCounts[month] = (monthCounts[month] || 0) + 1
-    })
-    let shownYear = ''
-    let shownMonth = ''
   #recent-posts.recent-posts.nc(class=masonryLayoutClass)
     .recent-post-items
-      each article, index in indexPosts
-        - const postYear = article.date.format('YYYY')
-        - const postMonth = postYear + '-' + article.date.format('MM')
-        if postYear !== shownYear
-          - shownYear = postYear
-          - shownMonth = ''
-          .index-year
-            span.index-year-label= postYear
-        if postMonth !== shownMonth
-          - shownMonth = postMonth
-          .index-month
-            span.index-month-label= article.date.format('M') + ' 月'
-            span.index-month-count= monthCounts[postMonth] + ' 篇'
+      each article, index in page.posts.data
         .recent-post-item
           - const link = article.link || article.path
           - const title = article.title || _p('no_title')

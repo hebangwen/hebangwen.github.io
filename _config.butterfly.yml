@@ -1066,10 +1066,11 @@ css_prefix: true
 inject:
   head:
     - <link rel="stylesheet" href="/css/fonts.css?v=20261031">
-    - <link rel="stylesheet" href="/css/site.css?v=20261208">
-    - <link rel="stylesheet" href="/css/hero.css?v=20261210">
+    - <link rel="stylesheet" href="/css/site.css?v=20261031">
+    - <link rel="stylesheet" href="/css/hero.css?v=20261031">
   bottom:
-    - <script src="/js/hero.js?v=20261210" defer></script>
+    - <script src="/js/index-list.js?v=20261031" defer></script>
+    - <script src="/js/hero.js?v=20261031" defer></script>
     - <script src="/js/pv.js?v=20261103" defer></script>
     - <script src="/js/post.js?v=20261031" defer></script>
 

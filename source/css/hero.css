@@ -1,13 +1,10 @@
 /* =========================================================
-   Homepage cover —— 首页刊头
+   Homepage hero —— 首页开场
    入口：_config.butterfly.yml -> inject.head
-   结构由 theme/includes/header/index.pug 在构建时输出，
-   作用域锁在 body.is-home，内页零影响。
+   作用域仅 body.is-home #page-header.full_page，其它页面零影响
    ---------------------------------------------------------
-   设计主张：整屏只有一样东西会动——一张因果注意力矩阵，
-   每个 token 一行逐行长出来，被选中的 key 亮一下再沉回墨色。
-   名字压在左下，其余留白。矩阵由 hero.js 画在 canvas 上，
-   脚本失效时只剩名字和一句话，页面照常可读。
+   设计主张：一个视觉资产（结构图）+ 巨大而安静的标题。
+   不用霓虹、不用渐变文字、不用打字机。
    ========================================================= */
 
 body.is-home #page-header.full_page {
@@ -18,89 +15,179 @@ body.is-home #page-header.full_page {
   --hero-shift: 0px;
   height: 100vh;
   height: 100svh;
-  min-height: 560px;
   overflow: hidden;
   isolation: isolate;
   background-color: var(--hero-ink);
 }
 
+/* 底图彻底退成暗场，只留极淡的顶部空气光 */
 body.is-home #page-header.full_page:before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: linear-gradient(180deg, #0b1116 0%, #090e12 100%);
+  background:
+    radial-gradient(120% 80% at 76% 8%, rgba(78, 168, 222, 0.13), transparent 58%),
+    linear-gradient(180deg, #0b1116 0%, #0a1015 62%, #080d11 100%);
 }
 
-/* 矩阵铺满整屏；左下角用遮罩让给名字 */
-.hero-matrix {
+/* ---------- 舞台 ---------- */
+body.is-home #page-header.full_page #site-info {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 0 clamp(24px, 5vw, 80px);
+  text-align: left;
+  opacity: var(--hero-fade);
+  transform: translate3d(0, var(--hero-shift), 0);
+  will-change: transform, opacity;
+}
+
+/* 三维点云画布：全幅绘制，缩到右侧并渐隐，退成一层纹理 */
+.hero-scene {
   position: absolute;
   inset: 0;
   z-index: 2;
   width: 100%;
   height: 100%;
   pointer-events: none;
-  opacity: var(--hero-fade);
-  -webkit-mask-image: radial-gradient(90% 85% at 78% 18%, #000 30%, rgba(0, 0, 0, 0.12) 100%);
-  mask-image: radial-gradient(90% 85% at 78% 18%, #000 30%, rgba(0, 0, 0, 0.12) 100%);
-  animation: hero-fade-in 1.4s var(--ease) 0.2s both;
+  opacity: 0.55;
+  transform: scale(0.86);
+  transform-origin: 78% 46%;
+  -webkit-mask-image: radial-gradient(
+    ellipse 40% 54% at 76% 47%,
+    #000 10%,
+    transparent 66%
+  );
+  mask-image: radial-gradient(
+    ellipse 40% 54% at 76% 47%,
+    #000 10%,
+    transparent 66%
+  );
 }
 
-/* ---------- 名字：压在左下 ---------- */
-body.is-home #page-header.full_page #site-info.hero {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  width: 100%;
-  max-width: 1200px;
-  margin-inline: auto;
-  padding: 96px 15px clamp(40px, 9vh, 88px);
-  text-align: left;
-  pointer-events: none;
-  opacity: var(--hero-fade);
-  transform: translate3d(0, var(--hero-shift), 0);
-  will-change: transform, opacity;
+body.is-home #page-header.full_page #site-subtitle {
+  display: none;
 }
 
-body.is-home #page-header.full_page #site-title.hero-title {
+/* 开场页不重复导航里的站点名，只留标识 */
+body.is-home #page-header.full_page #nav .site-name {
+  display: none;
+}
+
+/* ---------- 左栏文案 ---------- */
+.hero-copy {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  max-width: min(620px, 100%);
+}
+
+body.is-home #page-header.full_page #site-title {
   display: block;
+  max-width: 100%;
   margin: 0;
+  overflow: visible;
   color: var(--hero-paper);
-  font-size: clamp(4rem, 12vw, 9.5rem);
+  font-size: clamp(2.2rem, min(7.2vw, 11vh), 6.2rem);
   font-weight: 800;
-  line-height: 0.95;
-  letter-spacing: -0.045em;
+  line-height: 1.02;
+  letter-spacing: -0.032em;
   text-align: left;
   text-shadow: none;
-  animation: hero-rise 1s var(--ease) 0.15s both;
+  -webkit-line-clamp: unset;
+  text-wrap: balance;
+  animation: hero-rise 0.95s cubic-bezier(0.19, 1, 0.22, 1) 0.15s both;
+}
+
+.hero-prelude {
+  display: block;
+  margin-bottom: 0.85em;
+  color: rgba(244, 247, 248, 0.5);
+  font-size: clamp(0.82rem, 1.35vw, 1rem);
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+}
+
+.hero-name {
+  display: block;
 }
 
 .hero-lede {
-  max-width: 30ch;
-  margin: clamp(20px, 3.5vh, 32px) 0 0;
-  color: rgba(244, 247, 248, 0.7);
-  font-family: var(--font-serif);
-  font-size: clamp(16px, 1.5vw, 19px);
-  line-height: 1.8;
+  max-width: 34ch;
+  margin: 26px 0 0;
+  color: rgba(244, 247, 248, 0.62);
+  font-size: clamp(0.95rem, 1.5vw, 1.08rem);
+  font-weight: 400;
+  line-height: 1.75;
   text-wrap: pretty;
-  animation: hero-rise 1s var(--ease) 0.3s both;
+  animation: hero-rise 0.9s cubic-bezier(0.19, 1, 0.22, 1) 0.42s both;
 }
 
-.hero-since {
-  margin: 8px 0 0;
+/* 最新一篇 */
+.hero-entry {
+  display: block;
+  max-width: 34ch;
+  margin-top: clamp(30px, 7vh, 76px);
+  padding-top: 18px;
+  border-top: 1px solid rgba(244, 247, 248, 0.16);
+  text-decoration: none;
+  animation: hero-rise 0.9s cubic-bezier(0.19, 1, 0.22, 1) 0.62s both;
+}
+
+.hero-entry-label {
+  display: block;
+  margin-bottom: 8px;
+  color: rgba(244, 247, 248, 0.46);
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+}
+
+.hero-entry-title {
+  position: relative;
+  display: inline;
+  color: rgba(244, 247, 248, 0.92);
+  font-size: 1.05rem;
+  font-weight: 500;
+  line-height: 1.55;
+  background-image: linear-gradient(var(--hero-accent), var(--hero-accent));
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 0% 1px;
+  transition: background-size 0.45s cubic-bezier(0.19, 1, 0.22, 1), color 0.3s ease;
+}
+
+.hero-entry:hover .hero-entry-title,
+.hero-entry:focus-visible .hero-entry-title {
+  color: #ffffff;
+  background-size: 100% 1px;
+}
+
+.hero-entry:focus-visible {
+  outline: 2px solid var(--hero-accent);
+  outline-offset: 6px;
+}
+
+.hero-entry-date {
+  display: block;
+  margin-top: 10px;
   color: rgba(244, 247, 248, 0.42);
-  font-size: 13px;
-  line-height: 1.6;
-  animation: hero-rise 1s var(--ease) 0.4s both;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
 }
 
+/* ---------- 右栏结构图 ---------- */
+/* 通电：一段光沿主干扫过 */
 @keyframes hero-rise {
   from {
     opacity: 0;
-    transform: translate3d(0, 24px, 0);
+    transform: translate3d(0, 22px, 0);
   }
   to {
     opacity: 1;
@@ -108,90 +195,139 @@ body.is-home #page-header.full_page #site-title.hero-title {
   }
 }
 
-@keyframes hero-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+/* ---------- 滚动提示：一根下落的线 ---------- */
+body.is-home #page-header.full_page #scroll-down {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  left: auto;
+  right: clamp(24px, 5vw, 80px);
+  bottom: 0;
+  width: auto;
+  height: 120px;
+  z-index: 12;
+  cursor: pointer;
+  opacity: 0;
+  animation: hero-rise 0.9s cubic-bezier(0.19, 1, 0.22, 1) 0.9s forwards;
 }
 
-/* 首页不再重复导航里的站名，只留标识 */
-body.is-home #page-header.full_page #nav .site-name {
-  display: none;
+.hero-scroll-line {
+  position: relative;
+  width: 1px;
+  height: 72px;
+  overflow: hidden;
+  background: rgba(244, 247, 248, 0.2);
 }
 
-/* 暗色下页面底色与刊头同为近黑，压深一档并用一条细线分界 */
-[data-theme='dark'] body.is-home #page-header.full_page {
-  background-color: #070b0e;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+.hero-scroll-line:after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 34%;
+  background: linear-gradient(to bottom, transparent, var(--hero-accent));
+  animation: hero-scroll-trace 2.4s cubic-bezier(0.6, 0, 0.4, 1) infinite;
 }
 
-[data-theme='dark'] body.is-home #page-header.full_page:before {
-  background: linear-gradient(180deg, #070b0e 0%, #05080a 100%);
-}
-
-/* ---------- 翻页后的刊头：收成一条窄带 ---------- */
-body.is-home #page-header.full_page.is-paged {
-  height: 240px;
-  min-height: 0;
-}
-
-body.is-home #page-header.full_page.is-paged #site-info.hero {
-  padding-bottom: 32px;
-}
-
-body.is-home #page-header.is-paged #site-title.hero-title {
-  font-size: clamp(2rem, 3.6vw, 2.6rem);
-  letter-spacing: -0.03em;
-  animation: hero-fade-in 0.6s var(--ease) both;
-}
-
-.hero-page {
-  margin: 12px 0 0;
-  color: rgba(244, 247, 248, 0.42);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  letter-spacing: 0.06em;
+@keyframes hero-scroll-trace {
+  0% {
+    transform: translateY(-110%);
+  }
+  100% {
+    transform: translateY(300%);
+  }
 }
 
 /* ---------- 响应式 ---------- */
+@media (max-width: 1024px) {
+  /* 窄屏点云会压住文字，用径向遮罩把中间挖空，只留四周的线条 */
+  .hero-scene {
+    opacity: 0.6;
+    -webkit-mask-image: radial-gradient(
+      ellipse 78% 34% at 50% 52%,
+      transparent 42%,
+      #000 88%
+    );
+    mask-image: radial-gradient(
+      ellipse 78% 34% at 50% 52%,
+      transparent 42%,
+      #000 88%
+    );
+  }
+
+}
+
+@media (max-height: 720px) {
+  body.is-home #page-header.full_page #site-title {
+    font-size: clamp(2rem, min(6.4vw, 8vh), 4rem);
+  }
+
+  .hero-lede {
+    margin-top: 18px;
+    line-height: 1.6;
+  }
+
+  .hero-entry {
+    margin-top: 28px;
+    padding-top: 14px;
+  }
+
+}
+
 @media (max-width: 768px) {
-  body.is-home #page-header.full_page #site-info.hero {
-    padding: 84px 16px 44px;
+  /* 窄屏里点云只会变成一块噪点，直接退场，留顶部空气光 */
+  .hero-scene {
+    display: none;
   }
 
-  body.is-home #page-header.full_page #site-title.hero-title {
-    font-size: clamp(3.6rem, 22vw, 5.6rem);
+  body.is-home #page-header.full_page {
+    height: 86vh;
+    height: 86svh;
   }
 
-  .hero-matrix {
-    -webkit-mask-image: radial-gradient(110% 70% at 70% 20%, #000 25%, rgba(0, 0, 0, 0.1) 100%);
-    mask-image: radial-gradient(110% 70% at 70% 20%, #000 25%, rgba(0, 0, 0, 0.1) 100%);
+  body.is-home #page-header.full_page #site-info {
+    padding: 0 22px;
   }
 
-  body.is-home #page-header.full_page.is-paged {
-    height: 180px;
+  body.is-home #page-header.full_page #site-title {
+    font-size: clamp(2.2rem, 11vw, 3.2rem);
   }
 
-  body.is-home #page-header.full_page.is-paged #site-info.hero {
-    padding: 88px 16px 24px;
+  .hero-lede {
+    margin-top: 20px;
   }
 
-  body.is-home #page-header.is-paged #site-title.hero-title {
-    font-size: clamp(1.8rem, 7vw, 2.2rem);
+  .hero-entry {
+    margin-top: 34px;
+  }
+
+  body.is-home #page-header.full_page #scroll-down {
+    right: 22px;
+    height: 96px;
+  }
+
+  .hero-scroll-line {
+    height: 52px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-matrix,
-  .hero-title,
+  body.is-home #page-header.full_page #site-title,
   .hero-lede,
-  .hero-since {
+  .hero-entry,
+  body.is-home #page-header.full_page #scroll-down {
     animation: none !important;
-    opacity: 1;
+    opacity: 1 !important;
     transform: none !important;
   }
 
-  body.is-home #page-header.full_page #site-info.hero {
+  body.is-home #page-header.full_page #site-info {
     transform: none !important;
     opacity: 1 !important;
+  }
+
+  .hero-scroll-line:after {
+    animation: none !important;
   }
 }

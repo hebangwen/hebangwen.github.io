@@ -9,7 +9,7 @@ doctype html
 html(lang=config.language data-theme=theme.display_mode class=htmlClassHideAside)
   head
     include ./head.pug
-  body(class=globalPageType === 'home' ? 'is-home' : '')
+  body
     !=partial('includes/loading/index', {}, {cache: true})
 
     if theme.background

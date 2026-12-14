@@ -10,7 +10,7 @@ Hexo 7.3 + Butterfly 5.5.4 的中文技术博客。视觉层是自己重写的�
 | `_config.yml` | 站点信息、permalink；没有 deploy 段，部署在 Actions 里 |
 | `_config.butterfly.yml` | 主题配置，静态资源注入在 `inject` 段 |
 | `source/css/` | `fonts.css` → `site.css` → `hero.css`，加载顺序有依赖 |
-| `source/js/` | `hero.js` `pv.js` `post.js`，全部从 `inject.bottom` 引入；首页结构不走脚本 |
+| `source/js/` | `hero.js` 首页刊头、`index-list.js` 按月分组、`pv.js` 访问量、`post.js` 文章页，全部从 `inject.bottom` 引入 |
 | `source/fonts/` | 自托管的拉丁子集（Newsreader、IBM Plex Mono），中文走系统字族 |
 | `themes/butterfly/` | 主题本体，5.5.4 的本地副本（含改过的模板），不是 submodule |
 | `tools/figs/` | 文章配图的生成脚本（Python）：`_kit.py` 原语、`_insets.py` 放大块、各图的入口脚本 |
@@ -60,7 +60,7 @@ Pages 的发布源固定在 `v2`（root）。仓库默认分支可以设成 `mai
 
 ### Butterfly 的结构
 
-4. **`full_page` 类不只首页有。** 归档、标签、分类页的 `#page-header` 同样带这个类，按它判断首页会把刊头的入场动画灌进内页。首页判定用 `body.is-home`（由 `layout.pug` 在构建时输出，脚本只做兜底），刊头样式也锁在这个类下。
+4. **`full_page` 类不只首页有。** 归档、标签、分类页的 `#page-header` 同样带这个类，按它判断首页会把刊头的入场动画灌进内页。首页判定用 `#recent-posts` 存不存在，`hero.js` 确认后给 `body` 加 `is-home`，刊头样式锁在这个类下；脚本没跑时只剩背景图和标题。
 5. **标签页和分类页要用 `type:`，不是 `layout:`。** 写成 `layout: tags` 会回退到通用的 page 模板，渲染出一片空白。
 6. **文章页侧栏不渲染 `card-webinfo`。** 模板里它只在非 post 分支输出，别指望在文章页显示站点总量。
 7. **`.toc-child` 的展开由主题脚本控制。** 用 `display: none` 砍目录层级会把折叠逻辑一起弄坏，最后只剩顶层的几条。
@@ -77,7 +77,7 @@ Pages 的发布源固定在 `v2`（root）。仓库默认分支可以设成 `mai
 ### 前端脚本
 
 14. **`pv.js` 的 `ensureSlot()` 是文章页阅读数的槽位。** 改写上报逻辑时容易把它连带删掉，删了会在 `initPageView()` 里静默抛错，阅读数消失但页面其他部分正常，很难注意到。
-15. **首页刊头与年月分组都是构建时生成的。** 刊期、写作存档和翻页窄带在 `themes/butterfly/layout/includes/header/index.pug`，按年/月分组在 `includes/mixins/indexPostUI.pug`；`index-list.js` 已删除，不要再加回客户端重组列表。改模板后必须重新 `hexo generate`。
+15. **首页刊头与年月分组在客户端加，模板里没有。** `hero.js` 拆标题、画点云、做滚动让位，`index-list.js` 给 `#recent-posts` 插入按月分组头；模板只输出 `#site-info` 和平铺的文章列表。没有 JS 时页面退成一列未分组的索引，内容照常可读。改这两个脚本要同步 `_config.butterfly.yml` 里对应的 `?v=`。
 
 ## 视觉约定
 

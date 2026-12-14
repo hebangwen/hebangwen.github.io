@@ -59,6 +59,6 @@ Actions 跑完（约一两分钟）线上就更新了。GitHub Pages 前面还�
 
 ## 主题与配图
 
-`themes/butterfly/` 是 Butterfly 5.5.4 的本地副本（上游 commit `749cdf66`），不是 submodule。模板改过 `includes/header/index.pug`、`includes/layout.pug`、`includes/mixins/indexPostUI.pug`、`post.pug`，另加了 `scripts/tag/hint.js`，所以升级主题要手动对比上游，不能直接覆盖。
+`themes/butterfly/` 是 Butterfly 5.5.4 的本地副本（上游 commit `749cdf66`），不是 submodule。模板只改了 `post.pug`（AI 写作标记），另加了 `scripts/tag/hint.js`；首页刊头由 `hero.js` 在客户端处理，不落在模板里。升级主题仍要手动对比上游，不能直接覆盖。
 
 文章配图用 `tools/figs/` 里的 Python 脚本生成，图的画法和校验方式写在 `AGENTS.md`。统计服务在 `cloudflare/pv-worker/`，单独用 wrangler 部署，和站点发布无关。

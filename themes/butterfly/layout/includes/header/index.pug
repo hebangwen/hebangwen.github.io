@@ -1,6 +1,5 @@
 -
   const returnTopImg = img => img !== false ? img || theme.default_top_img : false
-  const isHomeFirstPage = globalPageType === 'home' && (page.current || 1) === 1
   const isFixedClass = theme.nav.fixed ? ' fixed' : ''
   var top_img = false
   let headerClassName = 'not-top-img'
@@ -27,25 +26,23 @@ if !theme.disable_top_img && page.top_img !== false
     - bg_img = getBgPath(top_img)
     - headerClassName = globalPageType === 'home' ? 'full_page' : globalPageType === 'post' ? 'post-bg' : 'not-home-page'
 
-header#page-header(class=[headerClassName + isFixedClass, globalPageType === 'home' && !isHomeFirstPage ? 'is-paged' : ''] style=bg_img)
+header#page-header(class=`${headerClassName + isFixedClass}` style=bg_img)
   include ./nav.pug
   if top_img !== false
     if globalPageType === 'post'
       include ./post-info.pug
     else if globalPageType === 'home'
-      -
-        const archivePosts = site.posts.toArray().filter(post => post.published !== false)
-        const sinceDate = archivePosts.reduce((a, b) => (a && a.date < b.date ? a : b), null)
-      if isHomeFirstPage && sinceDate
-        canvas#hero-matrix.hero-matrix(aria-hidden='true')
-        #site-info.hero
-          h1#site-title.hero-title= config.title
-          p.hero-lede 把读过、写过、调过的东西记下来。
-          p.hero-since= `${sinceDate.date.format('YYYY 年 M 月')}起，写了 ${archivePosts.length} 篇。`
-      else
-        #site-info.hero.is-compact
-          h1#site-title.hero-title= config.title
-          p.hero-page= `第 ${page.current} 页 / 共 ${page.total} 页`
+      #site-info
+        h1#site-title=config.title
+        if theme.subtitle.enable
+          - var loadSubJs = true
+          #site-subtitle
+            span#subtitle
+        if theme.social
+          #site_social_icons
+            !=partial('includes/header/social', {}, {cache: true})
+      #scroll-down
+        i.fas.fa-angle-down.scroll-down-effects
     else
       #page-site-info
         h1#site-title=page.title || page.tag || page.category
