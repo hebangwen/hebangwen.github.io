@@ -46,6 +46,8 @@ Pages 的发布源固定在 `v2`（root）。仓库默认分支可以设成 `mai
 
 文章的更新时间写在 frontmatter 的 `updated:`（没有就用发布日期），不要依赖文件 mtime：`actions/checkout` 出来的 mtime 是构建时间，靠它会让每次部署都把全部文章标成「今天更新」。`_config.yml` 的 `timezone` 固定成 `Asia/Shanghai`，CI 跑在 UTC 也不会把日期挪 8 小时。
 
+构建时区也会改 permalink：Hexo 按 frontmatter 的 `timezone` 解析日期，却按构建机的本地时区拼路径。workflow 里设了 `TZ=Asia/Shanghai`；在别的时区手动构建要带上同样的环境变量，否则 0 点到 8 点发布的文章会落到前一天。
+
 ## 已知陷阱
 
 以下每一条都是实际踩过的，不是假设。

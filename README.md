@@ -25,6 +25,8 @@ npx hexo server -p 4000   # http://localhost:4000
 
 预览必须用 `localhost`，统计服务的 `ALLOWED_ORIGINS` 只放行了这个来源，`127.0.0.1` 会被 CORS 拦掉。
 
+日期和永久链接按 `Asia/Shanghai` 算。CI 里显式设了 `TZ=Asia/Shanghai`；在别的时区构建时也带上这个环境变量，否则跨零点的文章会被分到前一天。
+
 改完 Markdown 或模板，可以先本地跑一遍构建：
 
 ```bash

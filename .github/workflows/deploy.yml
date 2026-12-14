@@ -20,6 +20,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # 日期要按 Asia/Shanghai 解析，permalink 又是按构建机本地时区生成的；
+    # runner 默认 UTC，夏令时以外差 8 小时，跨零点的文章会被分到前一天。
+    env:
+      TZ: Asia/Shanghai
     steps:
       - uses: actions/checkout@v4
 
