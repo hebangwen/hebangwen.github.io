@@ -1,6 +1,7 @@
 ---
 title: opencl-alloc-error
 date: 2024-03-27 10:06:52
+updated: '2024-11-22 22:24:34'
 tags: [opencl]
 ---
 

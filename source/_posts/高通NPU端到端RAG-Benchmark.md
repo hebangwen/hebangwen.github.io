@@ -1,6 +1,7 @@
 ---
 title: 论文速读：在移动 NPU 上跑通端到端 RAG——高通 Hexagon 的 Benchmark 答卷
 date: 2026-06-16 22:30:00
+updated: '2026-06-16 22:24:19'
 categories:
   - 论文解读
 tags:

@@ -1,6 +1,7 @@
 ---
 title: Cosplay 视频转图片
 date: 2024-05-17 11:20:22
+updated: '2024-10-29 22:38:44'
 tags: [cosplay, video summarization, clip]
 math: true
 ---

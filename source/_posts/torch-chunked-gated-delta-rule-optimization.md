@@ -1,6 +1,7 @@
 ---
 title: Torch Chunked Gated Delta Rule 并行优化指南
 date: 2026-03-19 09:15:00
+updated: '2026-03-19 23:57:52'
 categories:
   - AI 系统
 tags:

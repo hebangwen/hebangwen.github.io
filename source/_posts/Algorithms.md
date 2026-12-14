@@ -2,6 +2,7 @@
 ---
 title: Effective STL - 04 - Algorithms
 date: 2024-03-17 20:36:04
+updated: '2026-03-19 12:52:28'
 tags: 
   - C++
   - STL

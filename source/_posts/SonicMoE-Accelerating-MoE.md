@@ -1,6 +1,7 @@
 ---
 title: SonicMoE - 加速 MoE 模型的 IO 与 Tile 感知优化
 date: 2026-03-18 00:12:00
+updated: '2026-03-19 12:54:35'
 tags:
   - MoE
   - LLM

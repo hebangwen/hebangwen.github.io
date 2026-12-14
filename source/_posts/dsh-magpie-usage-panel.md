@@ -1,6 +1,7 @@
 ---
 title: 给 DeepSeek Harness 写一个插件：把 Magpie 的用量摊在侧栏里
 date: 2026-11-10 01:05:00
+updated: '2026-11-12 18:20:09'
 tags:
   - DeepSeek Harness
   - DSH

@@ -1,6 +1,7 @@
 ---
 title: Qwen2.5-VL 中视觉模型的窗口注意力机制
 date: 2025-04-29 22:23:16
+updated: '2025-06-10 23:14:57'
 tags: [VLM, LLM, Qwen2.5-VL, FlashAttention2]
 math: true
 ---

@@ -1,6 +1,7 @@
 ---
 title: Jetson 全系参数横评：从 Orin Nano 到 Thor T5000
 date: 2026-11-02 23:30:00
+updated: '2026-11-03 00:48:05'
 tags:
   - Jetson
   - NVIDIA

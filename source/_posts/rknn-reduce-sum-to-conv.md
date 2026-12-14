@@ -1,6 +1,7 @@
 ---
 title: ReduceSum 变 Conv，以及大 K 的 down_proj 会不会被自动切分
 date: 2026-11-18 10:10:00
+updated: '2026-11-24 00:34:41'
 tags:
   - RKNN
   - NPU

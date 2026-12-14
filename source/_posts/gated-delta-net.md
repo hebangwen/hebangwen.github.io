@@ -1,6 +1,7 @@
 ---
 title: Gated Delta Net
 date: 2026-03-05 22:17:29
+updated: '2026-10-30 23:06:17'
 tags: [Transformer, Linear Attention, Qwen]
 math: true
 aiwriter: gemini

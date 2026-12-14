@@ -2,6 +2,7 @@
 ---
 title: Effective STL - 01 - Containers
 date: 2024-03-17 20:01:48
+updated: '2024-10-29 22:38:44'
 tags: [C++, Effective STL, STL, Containers]
 categories: [Effective STL]
 ---

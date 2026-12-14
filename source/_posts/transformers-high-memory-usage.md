@@ -1,6 +1,7 @@
 ---
 title: 关于 DeepSeek-R1-Distill-Qwen-1.5B 显存占用比下载权重高非常多的现象分析
 date: 2025-02-12 21:29:30
+updated: '2025-02-12 22:56:29'
 tags: [deepseek, LLM]
 ---
 

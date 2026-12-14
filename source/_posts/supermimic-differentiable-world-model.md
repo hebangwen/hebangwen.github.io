@@ -1,6 +1,7 @@
 ---
 title: SuperMimic：单卡三小时跑赢 128 卡集群，省下的算力从哪来
 date: 2026-11-12 23:55:00
+updated: '2026-11-13 00:38:53'
 tags:
   - SuperMimic
   - 世界模型

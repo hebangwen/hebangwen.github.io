@@ -1,6 +1,7 @@
 ---
 title: bfloat16 精度损失（II）
 date: 2025-06-30 21:58:36
+updated: '2025-07-01 00:02:34'
 tags: [LayerNorm, bfloat16]
 ---
 

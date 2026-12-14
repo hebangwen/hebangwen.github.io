@@ -1,6 +1,7 @@
 ---
 title: DeepSeek-V3 的 MLA：每个 token 为什么只缓存 576 个数
 date: 2026-11-30 21:30:00
+updated: '2026-12-02 23:28:16'
 tags:
   - DeepSeek
   - LLM

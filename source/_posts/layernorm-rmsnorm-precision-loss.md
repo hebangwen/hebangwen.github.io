@@ -1,6 +1,7 @@
 ---
 title: 记一个关于 RMSNorm 实现上的细节
 date: 2025-06-07 22:41:00
+updated: '2025-06-10 23:16:17'
 tags: [LayerNorm, RMSNorm, 数值精度]
 ---
 

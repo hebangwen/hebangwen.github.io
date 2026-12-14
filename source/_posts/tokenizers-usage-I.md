@@ -1,6 +1,7 @@
 ---
 title: 记一个 Tokenizers 版本兼容性问题
 date: 2025-06-23 21:04:40
+updated: '2025-06-23 23:04:05'
 tags: [Tokenizers, HuggingFace, Transformers, Python]
 ---
 

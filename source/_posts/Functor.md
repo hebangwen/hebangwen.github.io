@@ -1,6 +1,7 @@
 ---
 title: Effective STL - 05 - Functor
 date: 2024-03-17 20:38:43
+updated: '2026-03-26 23:55:55'
 tags: 
   - C++
   - STL

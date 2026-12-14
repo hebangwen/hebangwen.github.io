@@ -1,6 +1,7 @@
 ---
 title: π0.5 与 MM-DiT：都是 joint attention，差别在谁看得见谁
 date: 2026-11-09 01:20:00
+updated: '2026-11-09 09:42:16'
 tags:
   - VLA
   - π0.5

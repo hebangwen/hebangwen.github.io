@@ -1,6 +1,7 @@
 ---
 title: MiniCPM-O-2_6 模型结构介绍
 date: 2025-02-20 23:12:17
+updated: '2025-02-27 00:05:58'
 tags: [Vision Transformer, ViT, Whisper, LLM, TTS]
 math: true
 ---

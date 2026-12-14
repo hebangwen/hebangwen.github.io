@@ -1,6 +1,7 @@
 ---
 title: 论文总结 | Next Token Prediction Towards Multimodal Intelligence A Comprehensive Survey
 date: 2025-03-08 16:18:40
+updated: '2025-03-09 23:43:17'
 tags: [综述, 多模态大模型, transformer]
 math: true
 ---

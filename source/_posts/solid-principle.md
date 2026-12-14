@@ -1,6 +1,7 @@
 ---
 title: 软件工程中的 SOLID 原则
 date: 2026-03-12 23:58:04
+updated: '2026-03-13 00:31:11'
 tags: [software engineer]
 ---
 

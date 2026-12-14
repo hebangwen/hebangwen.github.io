@@ -1,6 +1,7 @@
 ---
 title: CPU 忙等的死锁案例
 date: 2025-02-26 23:43:11
+updated: '2025-02-26 23:57:57'
 tags: [c++, std::threads]
 ---
 

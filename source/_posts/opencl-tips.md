@@ -1,6 +1,7 @@
 ---
 title: opencl-tips
 date: 2024-11-21 22:48:29
+updated: '2024-11-22 22:24:42'
 tags: [opencl]
 ---
 

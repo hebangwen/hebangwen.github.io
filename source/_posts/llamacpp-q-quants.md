@@ -1,6 +1,7 @@
 ---
 title: llama.cpp Q 量化方式总结
 date: 2024-10-29 22:53:37
+updated: '2024-10-29 23:35:56'
 tags: [llama.cpp, LLM]
 math: true
 ---

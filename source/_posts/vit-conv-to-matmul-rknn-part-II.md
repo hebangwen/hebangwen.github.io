@@ -1,6 +1,7 @@
 ---
 title: 在 RKNN2 中将 ViT 的卷积层转换为矩阵乘法
 date: 2025-07-03 23:49:04
+updated: '2026-03-04 22:33:53'
 tags:
 hidden: true
 ---
