@@ -1,0 +1,7 @@
+{
+  "name": "tex2svg",
+  "private": true,
+  "description": "把 TeX 转成自包含的 SVG 片段，给 scripts/figs 的生成脚本用",
+  "type": "module",
+  "dependencies": { "mathjax-full": "3.2.2" }
+}

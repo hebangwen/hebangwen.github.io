@@ -1,0 +1,197 @@
+/* =========================================================
+   Homepage cover —— 首页刊头
+   入口：_config.butterfly.yml -> inject.head
+   结构由 theme/includes/header/index.pug 在构建时输出，
+   作用域锁在 body.is-home，内页零影响。
+   ---------------------------------------------------------
+   设计主张：整屏只有一样东西会动——一张因果注意力矩阵，
+   每个 token 一行逐行长出来，被选中的 key 亮一下再沉回墨色。
+   名字压在左下，其余留白。矩阵由 hero.js 画在 canvas 上，
+   脚本失效时只剩名字和一句话，页面照常可读。
+   ========================================================= */
+
+body.is-home #page-header.full_page {
+  --hero-ink: #0b1116;
+  --hero-paper: #f4f7f8;
+  --hero-accent: #4ea8de;
+  --hero-fade: 1;
+  --hero-shift: 0px;
+  height: 100vh;
+  height: 100svh;
+  min-height: 560px;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: var(--hero-ink);
+}
+
+body.is-home #page-header.full_page:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, #0b1116 0%, #090e12 100%);
+}
+
+/* 矩阵铺满整屏；左下角用遮罩让给名字 */
+.hero-matrix {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: var(--hero-fade);
+  -webkit-mask-image: radial-gradient(90% 85% at 78% 18%, #000 30%, rgba(0, 0, 0, 0.12) 100%);
+  mask-image: radial-gradient(90% 85% at 78% 18%, #000 30%, rgba(0, 0, 0, 0.12) 100%);
+  animation: hero-fade-in 1.4s var(--ease) 0.2s both;
+}
+
+/* ---------- 名字：压在左下 ---------- */
+body.is-home #page-header.full_page #site-info.hero {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: 96px 15px clamp(40px, 9vh, 88px);
+  text-align: left;
+  pointer-events: none;
+  opacity: var(--hero-fade);
+  transform: translate3d(0, var(--hero-shift), 0);
+  will-change: transform, opacity;
+}
+
+body.is-home #page-header.full_page #site-title.hero-title {
+  display: block;
+  margin: 0;
+  color: var(--hero-paper);
+  font-size: clamp(4rem, 12vw, 9.5rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  text-align: left;
+  text-shadow: none;
+  animation: hero-rise 1s var(--ease) 0.15s both;
+}
+
+.hero-lede {
+  max-width: 30ch;
+  margin: clamp(20px, 3.5vh, 32px) 0 0;
+  color: rgba(244, 247, 248, 0.7);
+  font-family: var(--font-serif);
+  font-size: clamp(16px, 1.5vw, 19px);
+  line-height: 1.8;
+  text-wrap: pretty;
+  animation: hero-rise 1s var(--ease) 0.3s both;
+}
+
+.hero-since {
+  margin: 8px 0 0;
+  color: rgba(244, 247, 248, 0.42);
+  font-size: 13px;
+  line-height: 1.6;
+  animation: hero-rise 1s var(--ease) 0.4s both;
+}
+
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hero-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 首页不再重复导航里的站名，只留标识 */
+body.is-home #page-header.full_page #nav .site-name {
+  display: none;
+}
+
+/* 暗色下页面底色与刊头同为近黑，压深一档并用一条细线分界 */
+[data-theme='dark'] body.is-home #page-header.full_page {
+  background-color: #070b0e;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+}
+
+[data-theme='dark'] body.is-home #page-header.full_page:before {
+  background: linear-gradient(180deg, #070b0e 0%, #05080a 100%);
+}
+
+/* ---------- 翻页后的刊头：收成一条窄带 ---------- */
+body.is-home #page-header.full_page.is-paged {
+  height: 240px;
+  min-height: 0;
+}
+
+body.is-home #page-header.full_page.is-paged #site-info.hero {
+  padding-bottom: 32px;
+}
+
+body.is-home #page-header.is-paged #site-title.hero-title {
+  font-size: clamp(2rem, 3.6vw, 2.6rem);
+  letter-spacing: -0.03em;
+  animation: hero-fade-in 0.6s var(--ease) both;
+}
+
+.hero-page {
+  margin: 12px 0 0;
+  color: rgba(244, 247, 248, 0.42);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 768px) {
+  body.is-home #page-header.full_page #site-info.hero {
+    padding: 84px 16px 44px;
+  }
+
+  body.is-home #page-header.full_page #site-title.hero-title {
+    font-size: clamp(3.6rem, 22vw, 5.6rem);
+  }
+
+  .hero-matrix {
+    -webkit-mask-image: radial-gradient(110% 70% at 70% 20%, #000 25%, rgba(0, 0, 0, 0.1) 100%);
+    mask-image: radial-gradient(110% 70% at 70% 20%, #000 25%, rgba(0, 0, 0, 0.1) 100%);
+  }
+
+  body.is-home #page-header.full_page.is-paged {
+    height: 180px;
+  }
+
+  body.is-home #page-header.full_page.is-paged #site-info.hero {
+    padding: 88px 16px 24px;
+  }
+
+  body.is-home #page-header.is-paged #site-title.hero-title {
+    font-size: clamp(1.8rem, 7vw, 2.2rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-matrix,
+  .hero-title,
+  .hero-lede,
+  .hero-since {
+    animation: none !important;
+    opacity: 1;
+    transform: none !important;
+  }
+
+  body.is-home #page-header.full_page #site-info.hero {
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}

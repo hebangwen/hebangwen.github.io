@@ -1,0 +1,37 @@
+# macOS / 编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Hexo 构建产物与缓存
+public/
+db.json
+*.log
+.deploy_git/
+
+# 依赖
+node_modules/
+
+# 本地预览与调试留下的记录
+.serve/
+.playwright-mcp/
+
+# 本机凭据：wrangler login 的 OAuth、Worker 的本地变量
+cloudflare/pv-worker/.wrangler/
+.dev.vars
+*.pem
+
+# 旧站遗留：Hexo 之前手工上传的图片，构建不读
+/images/
+
+# 没有在用的主题（本机实验残留，theme 只保留 butterfly）
+themes/fluid/
+themes/hexo-theme-yuzu/
+_config.fluid.yml
+_config.hexo-theme-yuzu.yml
+_config.landscape.yml
+
+# 写作过程中的中间产物，不是站点输入
+evidence-pool/
+run/
+distribute.md

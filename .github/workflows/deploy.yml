@@ -1,0 +1,45 @@
+name: Deploy Blog
+
+# main 是源站，v2 是 hexo generate 的产物。这个 workflow 只做一件事：
+# 在干净环境里构建，然后把 public/ 推到 v2，GitHub Pages 从 v2 发布。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  # main 的多次推送互相顶掉；PR 的构建单独一组，不会打断正在发布的 main
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx hexo clean && npx hexo generate
+
+      # PR 只验证能不能构建，不碰 v2
+      - name: Publish to v2
+        if: github.event_name != 'pull_request'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./public
+          publish_branch: v2
+          user_name: github-actions[bot]
+          user_email: 41898282+github-actions[bot]@users.noreply.github.com
+          commit_message: 'deploy: ${{ github.sha }}'

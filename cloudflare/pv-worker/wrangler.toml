@@ -1,0 +1,25 @@
+name = "blog-pv"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+
+# 保留 workers.dev：前端拿它做海外兜底，同时避免缓存了旧版 pv.js 的访客断掉统计
+workers_dev = true
+
+# 自定义域名：workers.dev 在国内被 DNS/SNI 阻断，前端优先走这个域名
+# custom_domain = true 时 Cloudflare 自动创建 DNS 记录并签发证书
+# 注意：routes 等顶层键必须写在任何 [表] 之前，否则 TOML 会把它归到上一个表里
+routes = [
+  { pattern = "pv.99610105.xyz", custom_domain = true }
+]
+
+# 创建数据库：wrangler d1 create blog-views
+# 把返回的 database_id 填进来
+[[d1_databases]]
+binding = "DB"
+database_name = "blog-views"
+database_id = "127d7986-b933-4c5e-974a-5c3e7030efb3"
+
+[vars]
+# 允许上报的来源，逗号分隔；留空表示不校验 Origin（仅本机调试时使用）
+# 博客仍在 github.io，Origin 不随接口域名变化，这里无需改动
+ALLOWED_ORIGINS = "https://hebangwen.github.io,http://localhost:4000,http://localhost:4011"
