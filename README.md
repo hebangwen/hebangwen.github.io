@@ -45,6 +45,8 @@ Actions 跑完（约一两分钟）线上就更新了。GitHub Pages 前面还�
 
 改了 `source/css` 或 `source/js`，记得把 `_config.butterfly.yml` 的 `inject` 段里对应的 `?v=YYYYMMDD` 一起改掉，否则访客继续用缓存里的旧文件。
 
+文章的「更新于」取 frontmatter 的 `updated:`，没写就用发布日期。别依赖文件 mtime——CI 里 checkout 出来的 mtime 是构建时间，每跑一次所有文章都会变成「今天更新」。`_config.yml` 的 timezone 固定为 `Asia/Shanghai`，构建机在 UTC 也不会把日期整体挪 8 小时。
+
 ## 密钥放哪
 
 仓库里只有构建输入，没有任何 token：

@@ -44,6 +44,8 @@ npx wrangler d1 execute blog-views --remote --json --command "SELECT ..."
 
 Pages 的发布源固定在 `v2`（root）。仓库默认分支可以设成 `main` 方便查看源文件，但别把 Pages 源指到 `main`。
 
+文章的更新时间写在 frontmatter 的 `updated:`（没有就用发布日期），不要依赖文件 mtime：`actions/checkout` 出来的 mtime 是构建时间，靠它会让每次部署都把全部文章标成「今天更新」。`_config.yml` 的 `timezone` 固定成 `Asia/Shanghai`，CI 跑在 UTC 也不会把日期挪 8 小时。
+
 ## 已知陷阱
 
 以下每一条都是实际踩过的，不是假设。

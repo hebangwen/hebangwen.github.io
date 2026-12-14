@@ -9,7 +9,8 @@ description: '端侧 AI 推理、算子优化与论文细读的记录。'
 keywords: 端侧推理, ONNX Runtime, MNN, llama.cpp, 算子优化, 量化
 author: 何榜文
 language: zh-CN
-timezone: ''
+# 固定时区，构建机在 UTC 也不会把日期整体挪 8 小时
+timezone: 'Asia/Shanghai'
 
 # URL
 ## Set your site url here. For example, if you use GitHub Page, set url as 'https://username.github.io/project'
@@ -80,7 +81,9 @@ meta_generator: true
 date_format: YYYY-MM-DD
 time_format: HH:mm:ss
 ## updated_option supports 'mtime', 'date', 'empty'
-updated_option: 'mtime'
+# CI 的 checkout 会把 mtime 重置成构建时间，所以不能靠 mtime；
+# 文章自己的更新时间写在 frontmatter 的 updated: 里，没写就退回发布日期
+updated_option: 'date'
 
 # Pagination
 ## Set per_page to 0 to disable pagination
