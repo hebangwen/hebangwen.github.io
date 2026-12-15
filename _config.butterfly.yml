@@ -942,7 +942,7 @@ abcjs:
 mermaid:
   enable: true
   # Write Mermaid diagrams using code blocks
-  code_write: true
+  code_write: false
   # built-in themes: default / forest / dark / neutral
   theme:
     light: default
