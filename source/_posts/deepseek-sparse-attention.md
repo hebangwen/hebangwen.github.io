@@ -83,7 +83,7 @@ $$
 \mathbf{u}\_{t}=\mathrm{Attn}\left(\mathbf{h}\_{t},\ \{\mathbf{c}\_{s}\mid I\_{t,s}\in\mathrm{Top\text{-}k}(I\_{t,:})\}\right)
 $$
 
-$\mathbf{c}\_{s}$ 是 MLA 的 512 维 latent 加 64 维位置键。概念上可以把它理解为在 MLA 的完整打分上加 -inf 掩码，未入选位置在 softmax 之前被排除，聚合只对入选的 $\\mathbf{c}_{s}$ 求和。但要注意 Python reference 与高效稀疏 kernel 的区别：官方 reference 的 prefill 路径先用 dense einsum 计算完整 attention scores，再施加 top-k mask；decode 路径也先对完整 latent cache 计算 scores，再 mask。因此 reference 主要表达稀疏注意力语义，并不意味着已经避免了 dense 打分。实际加速依赖专门优化的 sparse attention kernel。
+$\mathbf{c}\_{s}$ 是 MLA 的 512 维 latent 加 64 维位置键。概念上可以把它理解为在 MLA 的完整打分上加 -inf 掩码，未入选位置在 softmax 之前被排除，聚合只对入选的 $\mathbf{c}_{s}$ 求和。但要注意 Python reference 与高效稀疏 kernel 的区别：官方 reference 的 prefill 路径先用 dense einsum 计算完整 attention scores，再施加 top-k mask；decode 路径也先对完整 latent cache 计算 scores，再 mask。因此 reference 主要表达稀疏注意力语义，并不意味着已经避免了 dense 打分。实际加速依赖专门优化的 sparse attention kernel。
 
 从架构设计看，DSA 复用 MLA 的共享 latent KV（可视作 MQA 式设计）：多个查询头共享同一份压缩 KV，利于 kernel 复用 KV entry。需要区分这种架构层面的共享，与 prefill/decode 的具体计算路径。官方 Python reference 在带 mask 的 prefill 分支中以 MHA 形式展开 attention scores，再施加稀疏 mask；decode 则利用 MLA absorb，在 latent 空间计算 scores。因而不宜笼统地说 V3.2 全程运行同一种 MQA kernel。
 
