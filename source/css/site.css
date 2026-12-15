@@ -1578,3 +1578,44 @@ body:has(#post) #aside-content .card-info {
     transition: none !important;
   }
 }
+
+/* ---------------------------------------------------------
+   17. DSA 正文标题自动编号
+   与 Butterfly TOC 的 list_number 保持一致：
+   H2 显示 1. / 2.，H3 显示 1.1. / 1.2.。
+   Markdown 标题文本不再手动维护数字。
+   --------------------------------------------------------- */
+#article-container {
+  counter-reset: article-h2;
+}
+
+#article-container h2 {
+  counter-increment: article-h2;
+  counter-reset: article-h3;
+}
+
+#article-container h2::before {
+  display: inline-block;
+  content: counter(article-h2) ". ";
+  margin-right: 0.28em;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+#article-container h3 {
+  counter-increment: article-h3;
+}
+
+#article-container h3::before {
+  display: inline-block;
+  content: counter(article-h2) "." counter(article-h3) ". ";
+  margin-right: 0.32em;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  font-weight: 500;
+  letter-spacing: 0;
+}
