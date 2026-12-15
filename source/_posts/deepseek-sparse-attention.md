@@ -23,7 +23,7 @@ DeepSeek-V3.2 相对 V3.1-Terminus 只改了一处架构：把稠密注意力换
 
 ---
 
-## 1. 为什么需要 DSA：MLA 压缩了缓存，却没有消除注意力计算
+## 为什么需要 DSA：MLA 压缩了缓存，却没有消除注意力计算
 
 MLA 的逻辑缓存由 512 维压缩 latent 与 64 维 RoPE key 组成，共 576 个数（见[本站 MLA 一文](/2026/11/30/deepseek-v3-mla/)）；但“576 个数”不等于 576 字节。以 vLLM 的一种 FP8 cache 布局为例，512 个 FP8 latent 占 512 B，4 个 FP32 scale 占 16 B，64 个 BF16 RoPE key 占 128 B，合计约 656 B/token。打分仍要扫过全部可见位置：每个位置上每个头做 576 次乘加打分、512 次乘加聚合，128 个头叠起来，prefill 仍随 L 二次增长，解码仍随 L 线性增长。128K 上下文里这部分是推理成本的大头。
 
@@ -31,7 +31,7 @@ MLA 的逻辑缓存由 512 维压缩 latent 与 64 维 RoPE key 组成，共 576
 
 这条路有三个约束。打分器本身要比注意力便宜一个量级，否则省下的计算会被选择吃掉。选择要在训练中和主注意力的分布对齐，否则模型稀疏化之后不知道该看哪里。kernel 层面每条 KV entry 要被多个 query 共享，gather 才写得高效。
 
-## 2. 整体架构：Indexer 选择，Core Attention 计算
+## 整体架构：Indexer 选择，Core Attention 计算
 
 DSA 可以拆成三个连续阶段，而不是一个“把 Attention 改成 Top-k”的黑盒：
 
@@ -59,7 +59,7 @@ flowchart LR
 
 这套结构的关键不是“让每一步都变稀疏”，而是用一个相对便宜的 Indexer 先决定哪些位置值得访问，再把昂贵的注意力计算限制在这些位置上。每层有独立的 Indexer；每个 query 的选择也独立进行，因此同一个历史 token 在不同层、不同 query 中可以有不同的入选结果。
 
-## 3. Indexer：如何用一个轻量打分器筛选历史 Token
+## Indexer：如何用一个轻量打分器筛选历史 Token
 
 indexer 给每个 (t, s) 位置对算一个标量分数：64 个 indexer 头各自把 query 向量与该位置的共享键向量点积，过 ReLU，再按每头权重求和。
 
@@ -75,7 +75,7 @@ $H^{I}=64$ 是 indexer 头数。$q^{I}\_{t,j}\in\mathbb{R}^{128}$ 由 $wq\_b^{I}
 
 选择逐 query、逐层独立进行：每层有自己的 indexer 权重，同一位置在不同层的入选结果可以不同。
 
-## 4. Sparse Core Attention：从 Top-k 索引到 MLA 计算
+## Sparse Core Attention：从 Top-k 索引到 MLA 计算
 
 拿到分数后，core attention 只在入选位置集合上做注意力：
 
@@ -98,7 +98,7 @@ $\mathbf{c}\_{s}$ 是 MLA 的 512 维 latent 加 64 维位置键。概念上可�
 
 这也解释了为什么不能仅凭 Python reference 的 mask 代码判断真实稀疏 kernel 的性能。Reference 便于表达数学语义和验证结果；避免 dense score 计算、减少 KV 读取与 gather 开销，需要专门优化的稀疏 kernel。
 
-## 5. 训练：先让 Indexer 学会“看哪里”，再联合稀疏化模型
+## 训练：先让 Indexer 学会“看哪里”，再联合稀疏化模型
 
 起点是已把上下文扩到 128K 的 V3.1-Terminus checkpoint，继续预训练分两阶段，数据分布与 V3.1 的那次 128K 扩展完全一致。
 
@@ -118,7 +118,7 @@ $$
 
 indexer 的输入从计算图上 detach，indexer 只吃 $\mathcal{L}^{I}$ 的梯度，主模型只被语言模型损失优化，两个损失互不回传。学习率 $7.3\times10^{-6}$，k 取 2048，训 15000 步，每步 480 条 128K 序列，共 943.7B token。两阶段合计约 946B token，约为 V3 预训练 14.8T 的 6%。
 
-## 6. 性能评估：精度、成本与复杂度的三笔账
+## 性能评估：精度、成本与复杂度的三笔账
 
 ### 设置与口径
 
@@ -163,7 +163,7 @@ indexer 仍是 O(L²)，而 O(L·k) 只描述 core attention 的稀疏计算，�
 
 DSA 的性能收益不能只看 Core Attention 的 O(L·k)。Indexer 仍需对可见历史位置打分，复杂度仍为 O(L²)；同时，缓存量化、top-k、gather、内存访问与 kernel launch 都会影响端到端延迟。因此，34K 交叉点只能作为当前维度与 MAC 口径下的理论估算，不能直接当作实测性能分界线。
 
-## 7. 工程边界：稀疏选择并非没有代价
+## 工程边界：稀疏选择并非没有代价
 
 DSA 也不省显存。Indexer cache 每层每个 token 额外存 128 个 FP8 值与 1 个 FP32 scale，约 132 B。若按上述 vLLM FP8 MLA cache 布局估算，MLA cache 本身约 656 B/token，因此合计约 788 B/token，Indexer cache 使缓存字节数增加约 20%。这只是特定框架布局下的估算；实际占用还会受量化格式、block padding、对齐与实现方式影响。它省的是计算和读带宽，128K 时 core attention 只读 1.6% 的 latent，缓存容量反而变大。
 
