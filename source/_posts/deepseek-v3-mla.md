@@ -45,7 +45,7 @@ $$
 
 MLA 的数据流可以拆成两条路径：
 
-1. **KV 压缩路径**：输入隐状态经过 $wkv_a$，生成 512 维内容 latent 和 64 维 RoPE key；二者直接写入缓存。
+1. **KV 压缩路径**：输入隐状态经过 `wkv_a`，生成 512 维内容 latent 和 64 维 RoPE key；二者直接写入缓存。
 2. **Query 与 Absorb 路径**：当前 token 生成每个头的 query。计算注意力时，把 K 投影吸收到 query，把 V 投影推迟到 latent 聚合之后，从而直接读取压缩缓存。
 
 ~~~mermaid
@@ -72,7 +72,7 @@ flowchart LR
 
 ### 1. KV 压缩：内容与位置分开处理
 
-对当前 token 的隐状态 $x_t$，$wkv_a$ 将它投影到两路：
+对当前 token 的隐状态 $x_t$，`wkv_a` 将它投影到两路：
 
 $$
 c_t=\operatorname{RMSNorm}(x_t W_a^\top)
@@ -82,9 +82,9 @@ k_t^R=\operatorname{RoPE}(x_t W_R^\top)
 \in\mathbb{R}^{64}.
 $$
 
-- c_t 是共享的内容 latent，经过 RMSNorm 后用于生成各头的 K 和 V。
-- k_t^R 是解耦出来的位置键，经过 RoPE 后保留位置信息。
-- 每个 token 只生成一份 c_t 和一份 k_t^R，不随 128 个注意力头复制。
+- $c_t$ 是共享的内容 latent，经过 RMSNorm 后用于生成各头的 K 和 V。
+- $k_t^R$ 是解耦出来的位置键，经过 RoPE 后保留位置信息。
+- 每个 token 只生成一份 $c_t$ 和一份 $k_t^R$，不随 128 个注意力头复制。
 
 512 维 latent 并不是某个头的 K 或 V，而是所有头共享的低维表示。每个头的 K/V 都可以由它通过不同的线性投影得到。
 
@@ -117,7 +117,7 @@ $$
 
 [![MLA 展开路径：7168 维输入分成 Q 和 KV 两路，Q 经 1536 维瓶颈生成 128 个头，512 维 KV latent 展开为逐头 K 和 V，另有共享的 64 维位置键](/images/deepseek-v3-mla/mla.svg)](/images/deepseek-v3-mla/mla.svg)
 
-图中的 Q 路低秩投影是模型结构本身的一部分：输入先经过 $wq_a$ 的低秩瓶颈，再由 $wq_b$ 生成各头 query。这里的 LoRA 表示低秩分解，不是推理时额外挂载的微调适配器。
+图中的 Q 路低秩投影是模型结构本身的一部分：输入先经过 `wq_a` 的低秩瓶颈，再由 `wq_b` 生成各头 query。这里的 LoRA 表示低秩分解，不是推理时额外挂载的微调适配器。
 
 ### 3. Absorb K：把 K 投影从历史缓存移到 query 一侧
 
@@ -142,7 +142,7 @@ $$
 \boxed{s_h^N=q_h'C^\top}.
 $$
 
-历史 token 不再需要保存 $CW_{K,h}$^\top，只要保存共享的 C。K 投影被吸收到当前 query 中，这一步称为 **Absorb K**。
+历史 token 不再需要保存 $CW_{K,h}^\top$，只要保存共享的 C。K 投影被吸收到当前 query 中，这一步称为 **Absorb K**。
 
 RoPE 部分不能这样合并进 latent：位置旋转依赖 token 位置，因此 64 维 $k_s^R$ 单独缓存、单独打分。两路分数相加后再做一次 softmax：
 
@@ -158,7 +158,7 @@ q_h'C^\top+q_h^R(K_R)^\top
 \in\mathbb{R}^{1\times L}.
 $$
 
-其中 $K_R$ 的形状为 L×64，$q_h^R$ 是当前头经过 RoPE 的 64 维 query，缩放维度为 128+64=192。两路分数必须在同一个 softmax 之前相加，不能分别 softmax 后再合并。
+其中 $K_R$ 的形状为 L×64，$q_h^R$ 是当前头经过 RoPE 的 64 维 query，缩放维度为 $128+64=192$。两路分数必须在同一个 softmax 之前相加，不能分别 softmax 后再合并。
 
 ### 4. Absorb V：先聚合 latent，再做 V 投影
 
@@ -201,9 +201,9 @@ $$
 一次 token 解码可以按以下顺序理解：
 
 1. 当前隐状态 $x_t$ 生成 query，并通过 $wkv_a$ 得到 $c_t$ 和 $k_t^R$。
-2. 将 $c_t$ 与 $k_t^R$ 追加到两份压缩缓存中。缓存长度 L 包含当前 token。
+2. 将 $c_t$ 与 $k_t^R$ 追加到两份压缩缓存中。缓存长度 $L$ 包含当前 token。
 3. 对每个 query head，将 NoPE query 乘以该头的 K 投影矩阵，得到 512 维 $q_h'$。
-4. 使用 $q_h'$ 与缓存 C 计算内容分数，使用 RoPE query 与 $K_R$ 计算位置分数。
+4. 使用 $q_h'$ 与缓存 $C$ 计算内容分数，使用 RoPE query 与 $K_R$ 计算位置分数。
 5. 两路分数相加并沿序列长度做 softmax，得到该头的注意力权重 $P_h$。
 6. 用 $P_h$ 对 512 维 latent 缓存加权求和，再乘该头的 V 投影矩阵。
 7. 拼接 128 个头的输出，经 wo 映射回 7,168 维。
@@ -259,7 +259,7 @@ Absorb 路径每头每位置大致需要：
 - 64 维 RoPE 位置打分：64 MAC
 - 512 维 latent 加权聚合：512 MAC
 
-合计约 1,088 MAC。这里没有把当前 token 每头一次性的 $q_h^N$ $W_{K,h}$ 投影算入每个历史位置，也没有计入 softmax、输出 V 投影等其他开销。
+合计约 1,088 MAC。这里没有把当前 token 每头一次性的 $q_h^N W_{K,h}$ 投影算入每个历史位置，也没有计入 softmax、输出 V 投影等其他开销。
 
 因此，MLA 的核心收益是**减少历史 K/V 的存储与读取**，不是保证每个位置的乘加数更少。实际速度取决于缓存读带宽、矩阵形状、数据复用和 kernel 实现。
 
