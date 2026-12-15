@@ -39,7 +39,7 @@ DSA 可以拆成三个连续阶段，而不是一个“把 Attention 改成 Top-
 2. **Top-k Selector**：从分数中选出至多 k 个位置，形成稀疏索引集合；
 3. **Core Attention**：只在选中的 KV entry 上执行真正的注意力计算。
 
-\`\`\`mermaid
+```mermaid
 flowchart LR
     H["当前隐藏状态 h_t"] --> Q["Indexer Query 投影"]
     H --> W["Head Weight 投影"]
@@ -55,7 +55,7 @@ flowchart LR
     MLAQ --> CORE["Sparse Core Attention"]
     GATHER --> CORE
     CORE --> OUT["Attention Output"]
-\`\`\`
+```
 
 这套结构的关键不是“让每一步都变稀疏”，而是用一个相对便宜的 Indexer 先决定哪些位置值得访问，再把昂贵的注意力计算限制在这些位置上。每层有独立的 Indexer；每个 query 的选择也独立进行，因此同一个历史 token 在不同层、不同 query 中可以有不同的入选结果。
 
