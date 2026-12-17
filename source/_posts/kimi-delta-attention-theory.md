@@ -203,7 +203,159 @@ $$
 
 这里的除法和后文的 $K\oslash\Gamma$ 都是逐元素除法。实际实现通常在 log-domain 中处理累计衰减，以避免直接计算很小的 $\gamma_t$ 所带来的下溢问题。
 
-### 2.2 状态转移的 WY 形式
+### 2.2 实际实现中的 Log-Gamma：把乘除法变成加减法
+
+前面用 $\alpha_t$ 表示每个 Token、每个 Key 通道的衰减因子，并定义：
+
+$$
+\gamma_t=\prod_{j=1}^{t}\alpha_j.
+$$
+
+如果直接维护 $\gamma_t$，长序列上会遇到两个问题：
+
+- **数值下溢**：遗忘门通常满足 $0<\alpha_t\le 1$，连续相乘会让 $\gamma_t$ 很快接近浮点数可表示范围的下界；
+- **重复乘除成本**：Chunk 内大量使用 $\gamma_t/\gamma_i$，直接构造累计乘积和比值并不划算。
+
+解决办法是把衰减放到 Log Domain。定义自然对数形式：
+
+$$
+\ell_t=\ln\alpha_t\le 0.
+$$
+
+那么累计衰减满足：
+
+$$
+\ln\gamma_t
+=\ln\prod_{j=1}^{t}\alpha_j
+=\sum_{j=1}^{t}\ell_j.
+$$
+
+记 $c_t=\sum_{j=1}^{t}\ell_j$，就有：
+
+$$
+\boxed{\gamma_t=\exp(c_t)}
+$$
+
+更重要的是，推导中反复出现的相对衰减：
+
+$$
+R_{i,t}=\operatorname{Diag}\left(
+\frac{\gamma_t}{\gamma_i}
+\right)
+$$
+
+可以直接改写为：
+
+$$
+\boxed{
+R_{i,t}
+=\operatorname{Diag}\left(
+\exp(c_t-c_i)
+\right).
+}
+\tag{17}
+$$
+
+也就是说，原本的“累计乘法 + 比值除法”变成“前缀求和 + 差值 + 指数”。实现时不必真的构造 $\gamma_t$，只需要保存 Log 累积量 $c_t$，在需要乘到 Tensor 上时再计算指数。
+
+#### 2.2.1 为什么 Kernel 中经常使用 log2 和 exp2？
+
+GPU Kernel 还可以进一步把自然对数换成以 2 为底的对数。定义：
+
+$$
+g_t=\log_2\alpha_t
+=\frac{\ln\alpha_t}{\ln 2},
+\qquad
+\bar c_t=\sum_{j=1}^{t}g_j.
+$$
+
+于是：
+
+$$
+\boxed{
+\gamma_t=2^{\bar c_t},\qquad
+\frac{\gamma_t}{\gamma_i}
+=2^{\bar c_t-\bar c_i}.
+}
+\tag{18}
+$$
+
+这就对应到 Kernel 中的两个基本操作：
+
+- 对每个 Token 的 Log Gate 做 `cumsum`，得到 $\bar c_t$；
+- 用 `exp2` 将累积值或两个累积值之差转换为乘法因子。
+
+例如，Chunk 内 WY 构造需要的相对衰减 Key 为：
+
+$$
+k_i^{(\mathrm{end})}
+=\left(\frac{\gamma_C}{\gamma_i}\right)\odot k_i
+=2^{\bar c_C-\bar c_i}\odot k_i.
+$$
+
+对应的逐元素 Kernel 逻辑可以写成：
+
+~~~python
+# g_log2: [chunk, key_dim], each element is log2(alpha_t)
+g_cumsum = tl.cumsum(g_log2, axis=0)
+
+# Apply cumulative decay to Q.
+qg = q * tl.exp2(g_cumsum)
+
+# Express gamma_end / gamma_t without forming gamma explicitly.
+g_end = g_cumsum[-1]
+kg = k * tl.exp2(g_end[None, :] - g_cumsum)
+~~~
+
+这里的代码是数学操作的简化示意，真实实现会按 Tile、Mask 和数据布局加载/存储，并可能融合到同一个 Triton Kernel 中。
+
+#### 2.2.2 对照 FLA KDA 的代码路径
+
+以 [FLA 的 `chunk_fwd.py`](https://github.com/fla-org/flash-linear-attention/blob/main/fla/ops/kda/chunk_fwd.py) 和 [`chunk_fwd_wy.py`](https://github.com/fla-org/flash-linear-attention/blob/main/fla/ops/kda/chunk_fwd_wy.py) 为例，可以看到这套转换确实落在实际执行路径中：
+
+1. `chunk_fwd.py` 调用 `chunk_gate_cumsum_fwd`，并传入 `scale=RCP_LN2`。其中 `RCP_LN2 = 1 / \ln 2`，将自然 Log Gate 转成 log2 表示后再做 Chunk-local cumulative sum。
+2. 当 Kernel 内融合 Gate 计算时，原始输入先经过 Gate 激活。常见路径为
+   $
+   \ell_t=-\exp(A_{\log})\,
+   \operatorname{softplus}(x_t+\mathrm{dt\_bias}),
+   $
+   然后乘以 $1/\ln 2$，成为 $g_t=\log_2\alpha_t$。若启用有界 Gate，则对应的 $\ell_t$ 改为有界的负值 Gate，Log Domain 转换步骤相同。
+3. `chunk_fwd_wy.py` 中使用 `exp2(b_gk)` 将累计 log2 gate 转成衰减因子；构造 Chunk 末端相对衰减 Key 时，使用
+   `exp2(b_gn[None, :] - b_gk)`，这正是式（18）的 $2^{\bar c_C-\bar c_t}$。
+
+注意这里的 `g` / `g_cumsum` 是 **Log Domain 中的 Gate 值**，不是已经指数化的 $\alpha_t$ 或 $\gamma_t$。FLA 的接口文档也将输入 Gate 描述为 log-space；当 `use_gate_in_kernel=False` 时，调用方提供预计算的 Log Gate，Kernel 再执行 Chunk-local 累积。
+
+#### 2.2.3 Chunk-local 累积不等于全序列累计
+
+上面的数学记号 $c_t$ 为了推导方便，写成从序列起点开始的全局累计量。但实际 Chunk Kernel 通常只计算当前 Chunk 内的局部前缀和：
+
+$$
+\bar c_t^{(\mathrm{local})}
+=\sum_{j=1}^{t}g_j,
+\qquad t\in\{1,\ldots,C\}.
+$$
+
+这是足够的，因为 WY 中的相对衰减只依赖两个位置的累计量之差：
+
+$$
+\bar c_t-\bar c_i
+=\sum_{j=i+1}^{t}g_j.
+$$
+
+若全局累计量还包含 Chunk 之前的前缀常数 $p$，那么：
+
+$$
+(p+\bar c_t^{(\mathrm{local})})
+-(p+\bar c_i^{(\mathrm{local})})
+=\bar c_t^{(\mathrm{local})}
+-\bar c_i^{(\mathrm{local})}.
+$$
+
+公共前缀会严格抵消。Chunk 之前的历史影响并没有丢失，而是已经包含在输入状态 $S_{\mathrm{in}}$ 中；当前 Chunk 的累计 Gate 负责 Chunk 内部的相对衰减，以及把输入状态衰减到 Chunk 末尾。
+
+因此，**全局数学累计量用于表达推导，Chunk-local log-cumsum 用于高效实现**。二者在 Chunk 内相对衰减的计算上完全等价。
+
+### 2.3 状态转移的 WY 形式
 
 我们希望将 $P_t$ 表示为：
 
@@ -264,7 +416,7 @@ $$
 
 于是式（5）对所有 $t$ 成立。这种把一串结构化更新写成低秩修正形式的表达称为 WY representation。
 
-### 2.3 写入项的 WY 形式
+### 2.4 写入项的 WY 形式
 
 对 $H_t$ 做同样的展开。设：
 
