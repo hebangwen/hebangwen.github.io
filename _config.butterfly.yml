@@ -22,6 +22,7 @@ menu:
   归档: /archives/ || fas fa-archive
   分类: /categories/ || fas fa-folder
   关于: /about/ || fas fa-user
+  友链: /link/ || fas fa-link
 
 # --------------------------------------
 # Code Blocks Settings

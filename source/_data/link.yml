@@ -1,0 +1,7 @@
+- class_name: 技术博客
+  class_desc: 值得阅读的技术博客
+  link_list:
+    - name: NoPerplexity
+      link: https://noperplexity.github.io/
+      avatar: https://noperplexity.github.io/favicon.ico
+      descr: LLM Serving & AI Infra
